@@ -1,14 +1,14 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\RecipeController;
 
 Route::get('/', function () {
     return view('home');
 });
 
-Route::get('/feed', function () {
-    return view('feed');
-});
+Route::get('/recipe', [RecipeController::class, 'index']);
+Route::get('/recipedetail/{id}', [RecipeController::class, 'show']);
 
 Route::get('/recipedetail', function () {
     return view('recipedetail');
