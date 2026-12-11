@@ -2,17 +2,23 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\RecipeController;
+use App\Http\Controllers\LoginController;
 
 Route::get('/', function () {
     return view('home');
 });
 
-Route::get('/recipe', [RecipeController::class, 'index']);
-Route::get('/recipedetail/{id}', [RecipeController::class, 'show']);
+Route::get('/login', [LoginController::class, 'showLogin'])->name('login');
+Route::post('/login', [LoginController::class, 'login']);
+Route::get('/register', [LoginController::class, 'showRegister']);
+Route::post('/register', [LoginController::class, 'register']);
+Route::post('/logout', [LoginController::class, 'logout']);
 
-Route::get('/recipedetail', function () {
-    return view('recipedetail');
-});
+Route::get('/recipe', [RecipeController::class, 'index']);
+Route::post('/recipes/{id}/like', [RecipeController::class, 'toggleLike']);
+Route::post('/recipes/{id}/save', [RecipeController::class, 'toggleSave']);
+
+Route::get('/recipedetail/{id}', [RecipeController::class, 'show']);
 
 Route::get('/saved', function () {
     return view('saved');
