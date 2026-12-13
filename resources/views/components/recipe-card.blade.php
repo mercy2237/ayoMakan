@@ -40,6 +40,8 @@
         </a>
         @if (!empty($recipe->username))
             <p class="mt-1 text-stone-500">by {{ $recipe->username }}</p>
+        @elseif (($recipe->role ?? null) === 'Admin')
+            <p class="mt-1 text-stone-500">by Admin</p>
         @endif
 
         <div class="mt-5 flex items-center justify-between text-stone-500">
