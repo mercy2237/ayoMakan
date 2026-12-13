@@ -1,5 +1,7 @@
 @extends('whole.master')
 @section('content')
+@include('components.header')
+
 <div class="flex min-h-[80vh] items-center justify-center px-4 py-8">
     <div class="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-8 shadow-sm">
         <h1 class="text-2xl font-bold text-green-950">Create an account</h1>
@@ -61,6 +63,9 @@
                        class="w-full rounded-xl border border-stone-300 px-4 py-2.5 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700">
             </div>
 
+            @if ($errors->any())
+                <p class="text-sm text-red-600">{{ $errors->first() }}</p>
+            @endif
             <button type="submit"
                     class="w-full rounded-xl bg-green-900 py-2.5 font-semibold text-white transition hover:bg-green-800">
                 Sign up
@@ -74,7 +79,6 @@
     </div>
 </div>
 
-<!-- scriptnya make new .js file -->
 <script>
     document.getElementById('profile_pic').addEventListener('change', function () {
         const file = this.files[0];

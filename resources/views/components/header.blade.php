@@ -1,8 +1,11 @@
 @php
-    $u= session('user');
-    $avatar= !empty($u['profile_pic']) ? asset('storage/' . $u['profile_pic']) : null;
+    $u = session('user');
 
-        $active   = 'border-b-2 border-[#dc581f] text-[#e77c4f]';
+    $avatar = !empty($u['profile_pic'])
+        ? config('services.supabase.url') . '/storage/v1/object/public/UserProfile/' . $u['profile_pic']
+        : null;
+
+    $active   = 'border-b-2 border-[#dc581f] text-[#e77c4f]';
     $inactive = 'hover:text-[#e77c4f]';
 @endphp
 <header class="border-b border-gray-300 bg-[#fff8e8] p-1">
@@ -51,7 +54,7 @@
                 {{-- Logged in: profile avatar --}}
                 <form method="POST" action="/logout">
                     @csrf
-                    <button type="submit" class="text-sm font-medium text-gray-700 hover:text-[#e77c4f]">Log out</button>
+                    <button type="submit" class="text-sm font-medium text-green-900 border-2 border-green-900 rounded-md px-4 py-2 hover:bg-green-900 hover:text-white transition">Log out</button>
                 </form>
 
                 <a href="/profile" class="block h-10 w-10 shrink-0 overflow-hidden rounded-full bg-stone-200">
@@ -69,7 +72,7 @@
             @else
                 {{-- Logged out --}}
                 <a href="/login"
-                   class="inline-block rounded-lg bg-[#e77c4f] px-3 py-2 text-sm text-white transition hover:bg-[#dc581f]">
+                   class="inline-block rounded-lg bg-green-900 px-3 py-2 text-sm text-white transition hover:bg-green-800">
                     Login
                 </a>
             @endif

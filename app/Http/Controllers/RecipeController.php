@@ -9,7 +9,11 @@ use Illuminate\Support\Facades\DB;
 class RecipeController extends Controller
 {
     public function index(){
-        $recipes= DB::table('Recipes')->get();
+        $recipes= DB::table('Recipes')
+        ->leftJoin('User','Recipes.user_id','=','User.user_id')
+        -> select('Recipes.*','User.username as username')
+        ->get();
+        
         $likedIds = session()->has('user')
             ? DB::table('LikedRecipes')
             ->where('user_id',session('user.user_id'))
@@ -32,8 +36,11 @@ class RecipeController extends Controller
         }
         $active= $this->toggle('LikedRecipes',$id);
 
-        DB::table('Recipes')->where('recipe_id',$id)
-        ->{$active ? 'increment':'decrement'}('like_count');
+        DB::table('Recipes')->where('recipe_id', $id)->update([
+            'like_count' => DB::raw($active
+                ? 'coalesce(like_count, 0) + 1'
+                : 'greatest(coalesce(like_count, 0) - 1, 0)'),
+        ]);
 
         return response()->json([
             'active' => $active,

@@ -36,10 +36,10 @@
     {{-- Body --}}
     <div class="px-6 pb-5 pt-4">
         <a href="/recipedetail/{{ $recipe->recipe_id }}">
-            <h3 class="text-2xl font-bold text-green-950">{{ $recipe->title }}</h3>
+            <h3 class="text-xl font-bold text-green-950">{{ $recipe->title }}</h3>
         </a>
-        @if (!empty($recipe->author_name))
-            <p class="mt-1 text-stone-500">by {{ $recipe->author_name }}</p>
+        @if (!empty($recipe->username))
+            <p class="mt-1 text-stone-500">by {{ $recipe->username }}</p>
         @endif
 
         <div class="mt-5 flex items-center justify-between text-stone-500">
