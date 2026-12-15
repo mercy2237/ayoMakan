@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class RecipeController extends Controller
 {
@@ -140,6 +142,195 @@ class RecipeController extends Controller
             ]);
             return true;
     }
+    public function create()
+    {
+        $ingredientSuggestions = Cache::remember('post_ingredient_suggestions_v1', 86400, function () {
+            return DB::table('Ingredients')
+                ->whereNotNull('name')
+                ->orderBy('name')
+                ->pluck('name')
+                ->map(fn($n) => trim((string) $n))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+        });
+
+        $categorySuggestions = [
+            'Breakfast',
+            'Lunch',
+            'Dinner',
+            'Dessert',
+            'Snack',
+            'Appetizer',
+            'Beverage',
+            'Vegetarian',
+        ];
+
+        return view('post', compact('ingredientSuggestions', 'categorySuggestions'));
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'image'              => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:5120'],
+            'title'              => ['required', 'string', 'max:255'],
+            'description'        => ['nullable', 'string', 'max:5000'],
+            'cooking_time'       => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'serving'            => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'category'           => ['nullable', 'string', 'max:100'],
+            'ingredients'        => ['required', 'array', 'min:1'],
+            'ingredients.*.name' => ['required', 'string', 'max:255'],
+            'ingredients.*.grams'=> ['required', 'numeric', 'min:0.1', 'max:100000'],
+            'instructions'       => ['required', 'array', 'min:1'],
+            'instructions.*'     => ['required', 'string', 'max:5000'],
+        ], [
+            'image.mimes'                 => 'Only PNG and JPG image files are allowed.',
+            'image.max'                   => 'Image size must not exceed 5MB.',
+            'cooking_time.regex'          => 'Cooking time must be a valid time (HH:MM).',
+            'ingredients.required'        => 'Please add at least one ingredient.',
+            'ingredients.*.name.required' => 'Each ingredient must have a name.',
+            'ingredients.*.grams.required'=> 'Each ingredient must include its size in grams.',
+            'ingredients.*.grams.numeric' => 'Ingredient size in grams must be a number.',
+            'instructions.required'       => 'Please add at least one recipe instruction.',
+            'instructions.*.required'     => 'Instruction steps cannot be empty.',
+        ]);
+
+        $imageName = '';
+
+        if ($request->hasFile('image')) {
+            $file = $request->file('image');
+            $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension());
+            if ($ext === 'jpeg') {
+                $ext = 'jpg';
+            }
+            $filename = Str::uuid()->toString() . '.' . $ext;
+            $mime = $file->getMimeType() ?: ($ext === 'png' ? 'image/png' : 'image/jpeg');
+
+            $upload = Http::withHeaders([
+                    'apikey'        => config('services.supabase.secret'),
+                    'Authorization' => 'Bearer ' . config('services.supabase.secret'),
+                    'Content-Type'  => $mime,
+                    'x-upsert'      => 'true',
+                ])
+                ->withBody(file_get_contents($file->getRealPath()), $mime)
+                ->post(rtrim(config('services.supabase.url'), '/') . '/storage/v1/object/Recipes/' . $filename);
+
+            if ($upload->failed()) {
+                return back()
+                    ->withErrors(['image' => 'Image upload failed: ' . ($upload->json('message') ?? $upload->body())])
+                    ->withInput();
+            }
+
+            $imageName = $filename;
+        }
+
+        $ingredientEntries = [];
+        $formattedIngredients = [];
+        $cleanedIngredients = [];
+
+        foreach ($validated['ingredients'] as $item) {
+            $name = trim((string) $item['name']);
+            $grams = (float) $item['grams'];
+            $gramsLabel = rtrim(rtrim(number_format($grams, 2, '.', ''), '0'), '.');
+
+            $ingredientEntries[] = [
+                'name'  => $name,
+                'grams' => $grams,
+            ];
+            $formattedIngredients[] = "{$gramsLabel}g {$name}";
+            $cleanedIngredients[] = $name;
+        }
+
+        $instructionSteps = collect($validated['instructions'])
+            ->map(fn($step) => trim((string) $step))
+            ->filter()
+            ->values()
+            ->all();
+
+        $recipeId = Str::uuid()->toString();
+        $cookingTime = !empty($validated['cooking_time']) ? $validated['cooking_time'] : null;
+        if ($cookingTime && strlen($cookingTime) === 5) {
+            $cookingTime .= ':00';
+        }
+
+        try {
+            DB::transaction(function () use (
+                $recipeId,
+                $validated,
+                $imageName,
+                $formattedIngredients,
+                $cleanedIngredients,
+                $instructionSteps,
+                $cookingTime,
+                $ingredientEntries
+            ) {
+                DB::table('Recipes')->insert([
+                    'recipe_id'           => $recipeId,
+                    'title'               => trim($validated['title']),
+                    'description'         => trim((string) ($validated['description'] ?? '')),
+                    'image_name'          => $imageName,
+                    'ingredients'         => $this->toPgTextArray($formattedIngredients),
+                    'cleaned_ingredients' => $this->toPgTextArray($cleanedIngredients),
+                    'instructions'        => implode("\n", $instructionSteps),
+                    'cooking_time'        => $cookingTime,
+                    'serving'             => isset($validated['serving']) ? (int) $validated['serving'] : null,
+                    'category'            => isset($validated['category']) && trim($validated['category']) !== ''
+                        ? trim($validated['category'])
+                        : null,
+                    'like_count'          => 0,
+                    'comment_count'       => 0,
+                    'role'                => 'User',
+                    'user_id'             => session('user.user_id'),
+                ]);
+
+                foreach ($ingredientEntries as $entry) {
+                    $ingredientId = DB::table('Ingredients')
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($entry['name'])])
+                        ->value('ingredient_id');
+
+                    if (!$ingredientId) {
+                        $ingredientId = Str::uuid()->toString();
+                        DB::table('Ingredients')->insert([
+                            'ingredient_id' => $ingredientId,
+                            'name'          => $entry['name'],
+                            'category'      => null,
+                        ]);
+                    }
+
+                    DB::table('RecipeIngredients')->insert([
+                        'recipe_id'     => $recipeId,
+                        'ingredient_id' => $ingredientId,
+                        'quantity'      => $entry['grams'],
+                    ]);
+                }
+            });
+        } catch (\Throwable $e) {
+            if ($imageName !== '') {
+                Http::withHeaders([
+                    'apikey'        => config('services.supabase.secret'),
+                    'Authorization' => 'Bearer ' . config('services.supabase.secret'),
+                ])->delete(rtrim(config('services.supabase.url'), '/') . '/storage/v1/object/Recipes/' . $imageName);
+            }
+
+            return back()
+                ->withErrors(['publish' => 'Failed to save recipe: ' . $e->getMessage()])
+                ->withInput();
+        }
+
+        return redirect('/post')->with('success', 'Recipe "' . trim($validated['title']) . '" published successfully!')->with('published_recipe_id', $recipeId);
+    }
+
+    private function toPgTextArray(array $items): string
+    {
+        $escaped = array_map(function ($item) {
+            $item = str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $item);
+            return '"' . $item . '"';
+        }, array_values($items));
+
+        return '{' . implode(',', $escaped) . '}';
+    }
+
     public function show($id){
         $recipe = DB::table('Recipes')->where('recipe_id',$id)->first();
         abort_if(!$recipe,404);

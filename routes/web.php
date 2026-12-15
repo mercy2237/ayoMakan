@@ -27,9 +27,8 @@ Route::get('/liked', function () {
 
 });
 
-Route::get('/post', function () {
-    return view('post');
-});
+Route::get('/post', [RecipeController::class, 'create'])->name('recipes.create');
+Route::post('/post', [RecipeController::class, 'store'])->name('recipes.store');
 
 Route::get('/profile', function () {
     return view('profile');
