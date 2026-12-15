@@ -4,9 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\LoginController;
 
-Route::get('/', function () {
-    return view('home');
-});
+Route::get('/', [RecipeController::class, 'home']);
 
 Route::get('/login', [LoginController::class, 'showLogin'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
