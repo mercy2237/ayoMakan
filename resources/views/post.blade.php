@@ -3,9 +3,15 @@
 @include('components.header')
 
 @php
-    $oldIngredients = old('ingredients', [['name' => '', 'grams' => '']]);
+    $isLoggedIn = $isLoggedIn ?? (session()->has('user') && !empty(session('user.user_id')));
+    $unitOptions = $unitOptions ?? [
+        'grams', 'kilograms', 'ounces', 'pounds', 'milliliters', 'liters',
+        'cups', 'teaspoons', 'tablespoons', 'pints', 'pieces', 'slices', 'cloves', 'pinches',
+    ];
+
+    $oldIngredients = old('ingredients', [['name' => '', 'amount' => '', 'unit' => 'grams']]);
     if (!is_array($oldIngredients) || count($oldIngredients) === 0) {
-        $oldIngredients = [['name' => '', 'grams' => '']];
+        $oldIngredients = [['name' => '', 'amount' => '', 'unit' => 'grams']];
     }
 
     $oldInstructions = old('instructions', ['']);
@@ -16,6 +22,24 @@
     $oldCookingTime = old('cooking_time', '');
     $oldServing = old('serving', '');
     $oldCategory = old('category', '');
+
+    $formatCookingTime = function ($value) {
+        $value = trim((string) $value);
+        if ($value === '' || !preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $value, $m)) {
+            return '';
+        }
+        $hours = (int) $m[1];
+        $mins = (int) $m[2];
+        if ($hours > 0 && $mins > 0) {
+            return $hours . 'h ' . $mins . 'min';
+        }
+        if ($hours > 0) {
+            return $hours . 'h';
+        }
+        return $mins . 'min';
+    };
+
+    $formattedOldCookingTime = $formatCookingTime($oldCookingTime);
 @endphp
 
 <main class="mx-auto max-w-5xl px-5 py-10">
@@ -62,7 +86,7 @@
         </div>
     @endif
 
-    <form id="post-recipe-form" method="POST" action="/post" enctype="multipart/form-data" class="space-y-8">
+    <form id="post-recipe-form" method="POST" action="/post" enctype="multipart/form-data" class="space-y-8" @if (!$isLoggedIn) inert @endif>
         @csrf
 
         {{-- Top Section: Image on top left, Title & Description beside it --}}
@@ -169,7 +193,7 @@
                             <span>
                                 <span class="block text-xs font-medium uppercase tracking-wide text-stone-500">Cooking time</span>
                                 <span id="badge-cooking-time" class="block text-sm font-semibold text-green-950">
-                                    {{ $oldCookingTime !== '' ? $oldCookingTime : 'Set time' }}
+                                    {{ $formattedOldCookingTime !== '' ? $formattedOldCookingTime : 'Set time' }}
                                 </span>
                             </span>
                         </span>
@@ -219,13 +243,26 @@
                 {{-- Expandable Input Panels for the 3 Buttons --}}
                 <div id="panel-cooking-time" class="meta-panel mt-3 hidden rounded-2xl border border-stone-200 bg-[#fffcf1] p-4">
                     <label for="input-cooking-time" class="mb-1.5 block text-sm font-medium text-green-950">
-                        Cooking time (HH:MM)
+                        Cooking time
                     </label>
-                    <input id="input-cooking-time"
-                           type="time"
-                           name="cooking_time"
-                           value="{{ $oldCookingTime }}"
-                           class="w-full max-w-xs rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-900 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <input id="input-cooking-time"
+                               type="time"
+                               name="cooking_time"
+                               value="{{ $oldCookingTime }}"
+                               class="{{ $formattedOldCookingTime !== '' ? 'hidden' : '' }} w-full max-w-xs rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-900 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
+                        <button type="button"
+                                id="cooking-time-formatted-btn"
+                                class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} flex w-full max-w-xs items-center justify-between rounded-xl border border-stone-300 bg-white px-4 py-2 text-left text-sm font-semibold text-green-950 transition hover:border-[#e77c4f]">
+                            <span id="cooking-time-formatted-text">{{ $formattedOldCookingTime }}</span>
+                            <span class="text-xs font-medium text-[#e77c4f]">Change</span>
+                        </button>
+                        <button type="button"
+                                id="clear-cooking-time-btn"
+                                class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} text-xs font-medium text-stone-500 hover:text-red-600">
+                            Clear
+                        </button>
+                    </div>
                     @error('cooking_time')
                         <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                     @enderror
@@ -275,12 +312,12 @@
             </div>
         </section>
 
-        {{-- Ingredients List with Add & Delete + Size (grams) --}}
+        {{-- Ingredients List with Add & Delete + Size (number + unit dropdown) --}}
         <section class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <div class="mb-4 flex items-center justify-between gap-4">
                 <div>
                     <h2 class="text-xl font-bold text-green-950">Ingredients</h2>
-                    <p class="text-sm text-stone-500">Add each ingredient and its size in grams.</p>
+                    <p class="text-sm text-stone-500">Add each ingredient and its size (e.g. 50 grams, 2 cups, 1 teaspoons).</p>
                 </div>
                 <button type="button"
                         id="add-ingredient-btn"
@@ -297,6 +334,9 @@
 
             <div id="ingredients-list" class="space-y-3">
                 @foreach ($oldIngredients as $idx => $item)
+                    @php
+                        $selectedUnit = $item['unit'] ?? 'grams';
+                    @endphp
                     <div class="ingredient-row flex flex-col gap-3 rounded-2xl border border-stone-200 bg-[#fffcf1] p-3 sm:flex-row sm:items-center">
                         <div class="flex-1">
                             <input type="text"
@@ -308,19 +348,26 @@
                                    class="ingredient-name-input w-full rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
                         </div>
 
-                        <div class="flex items-center gap-2 sm:w-48">
-                            <div class="relative flex-1">
+                        <div class="flex items-center gap-2 sm:w-72">
+                            <div class="flex flex-1 items-center gap-1.5">
                                 <input type="number"
-                                       name="ingredients[{{ $idx }}][grams]"
-                                       value="{{ $item['grams'] ?? '' }}"
+                                       name="ingredients[{{ $idx }}][amount]"
+                                       value="{{ $item['amount'] ?? '' }}"
                                        min="0.1"
                                        step="any"
                                        required
-                                       placeholder="Size"
-                                       class="ingredient-grams-input w-full rounded-xl border border-stone-300 bg-white py-2 pl-3 pr-14 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
-                                <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-stone-500">
-                                    grams
-                                </span>
+                                       placeholder="50"
+                                       class="ingredient-amount-input w-24 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
+                                <select name="ingredients[{{ $idx }}][unit]"
+                                        required
+                                        aria-label="Ingredient unit"
+                                        class="ingredient-unit-select flex-1 rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-sm text-stone-900 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
+                                    @foreach ($unitOptions as $unitOpt)
+                                        <option value="{{ $unitOpt }}" {{ $selectedUnit === $unitOpt ? 'selected' : '' }}>
+                                            {{ $unitOpt }}
+                                        </option>
+                                    @endforeach
+                                </select>
                             </div>
 
                             <button type="button"
@@ -393,6 +440,36 @@
         </div>
     </form>
 </main>
+
+@if (!$isLoggedIn)
+    <div id="auth-required-modal"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="auth-modal-title"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-xs">
+        <div class="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-xl">
+            <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#fff1d6] text-[#e77c4f]">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-7 w-7">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                </svg>
+            </div>
+            <h2 id="auth-modal-title" class="text-2xl font-bold text-green-950">Account Required</h2>
+            <p class="mt-2 text-sm text-stone-600">
+                You need to make an account first before posting a recipe. Please log in to your account to continue.
+            </p>
+            <div class="mt-6 flex flex-col gap-3">
+                <a href="/login"
+                   class="inline-flex w-full items-center justify-center rounded-xl bg-green-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-green-800">
+                    Go to Login
+                </a>
+                <a href="/register"
+                   class="inline-flex w-full items-center justify-center rounded-xl border border-stone-300 bg-white px-6 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-50">
+                    Create an Account
+                </a>
+            </div>
+        </div>
+    </div>
+@endif
 
 <script>
     (function () {
@@ -512,12 +589,41 @@
         };
 
         var timeInput = document.getElementById('input-cooking-time');
+        var timeFormattedBtn = document.getElementById('cooking-time-formatted-btn');
+        var timeFormattedText = document.getElementById('cooking-time-formatted-text');
+        var clearTimeBtn = document.getElementById('clear-cooking-time-btn');
         var servingInput = document.getElementById('input-serving');
         var categoryInput = document.getElementById('input-category');
 
         var timeBadge = document.getElementById('badge-cooking-time');
         var servingBadge = document.getElementById('badge-serving');
         var categoryBadge = document.getElementById('badge-category');
+
+        function formatCookingTime(val) {
+            if (!val) return '';
+            var match = String(val).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+            if (!match) return '';
+            var hours = parseInt(match[1], 10);
+            var mins = parseInt(match[2], 10);
+            if (hours > 0 && mins > 0) return hours + 'h ' + mins + 'min';
+            if (hours > 0) return hours + 'h';
+            return mins + 'min';
+        }
+
+        function syncCookingTimeDisplay(collapseToFormatted) {
+            var formatted = formatCookingTime(timeInput.value);
+            timeBadge.textContent = formatted || 'Set time';
+            timeFormattedText.textContent = formatted;
+            if (collapseToFormatted && formatted) {
+                timeInput.classList.add('hidden');
+                timeFormattedBtn.classList.remove('hidden');
+                clearTimeBtn.classList.remove('hidden');
+            } else if (!formatted) {
+                timeInput.classList.remove('hidden');
+                timeFormattedBtn.classList.add('hidden');
+                clearTimeBtn.classList.add('hidden');
+            }
+        }
 
         function openMetaPanel(key) {
             Object.keys(metaPanels).forEach(function (k) {
@@ -532,8 +638,12 @@
                 btn.classList.toggle('bg-[#fff8e8]', !willShow);
 
                 if (willShow) {
-                    var input = panel.querySelector('input');
-                    if (input) input.focus();
+                    if (k === 'cooking-time' && timeInput.classList.contains('hidden')) {
+                        timeFormattedBtn.focus();
+                    } else {
+                        var input = panel.querySelector('input');
+                        if (input) input.focus();
+                    }
                 }
             });
         }
@@ -545,7 +655,27 @@
         });
 
         timeInput.addEventListener('input', function () {
-            timeBadge.textContent = this.value ? this.value : 'Set time';
+            syncCookingTimeDisplay(false);
+        });
+
+        timeInput.addEventListener('change', function () {
+            syncCookingTimeDisplay(false);
+        });
+
+        timeInput.addEventListener('blur', function () {
+            syncCookingTimeDisplay(true);
+        });
+
+        timeFormattedBtn.addEventListener('click', function () {
+            timeFormattedBtn.classList.add('hidden');
+            timeInput.classList.remove('hidden');
+            timeInput.focus();
+        });
+
+        clearTimeBtn.addEventListener('click', function () {
+            timeInput.value = '';
+            syncCookingTimeDisplay(false);
+            timeInput.focus();
         });
 
         servingInput.addEventListener('input', function () {
@@ -569,14 +699,17 @@
         var ingredientsList = document.getElementById('ingredients-list');
         var addIngredientBtn = document.getElementById('add-ingredient-btn');
         var ingredientsEmptyMsg = document.getElementById('ingredients-empty-msg');
+        var unitOptions = @json($unitOptions);
 
         function reindexIngredients() {
             var rows = ingredientsList.querySelectorAll('.ingredient-row');
             rows.forEach(function (row, idx) {
                 var nameInput = row.querySelector('.ingredient-name-input');
-                var gramsInput = row.querySelector('.ingredient-grams-input');
+                var amountInput = row.querySelector('.ingredient-amount-input');
+                var unitSelect = row.querySelector('.ingredient-unit-select');
                 nameInput.name = 'ingredients[' + idx + '][name]';
-                gramsInput.name = 'ingredients[' + idx + '][grams]';
+                amountInput.name = 'ingredients[' + idx + '][amount]';
+                unitSelect.name = 'ingredients[' + idx + '][unit]';
             });
             ingredientsEmptyMsg.classList.toggle('hidden', rows.length > 0);
         }
@@ -585,17 +718,25 @@
             var idx = ingredientsList.querySelectorAll('.ingredient-row').length;
             var row = document.createElement('div');
             row.className = 'ingredient-row flex flex-col gap-3 rounded-2xl border border-stone-200 bg-[#fffcf1] p-3 sm:flex-row sm:items-center';
+
+            var unitOptionsHtml = unitOptions.map(function (u) {
+                return '<option value="' + u + '"' + (u === 'grams' ? ' selected' : '') + '>' + u + '</option>';
+            }).join('');
+
             row.innerHTML =
                 '<div class="flex-1">' +
                     '<input type="text" name="ingredients[' + idx + '][name]" list="ingredient-suggestions" required ' +
                         'placeholder="Ingredient name (e.g. Chicken breast)" ' +
                         'class="ingredient-name-input w-full rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">' +
                 '</div>' +
-                '<div class="flex items-center gap-2 sm:w-48">' +
-                    '<div class="relative flex-1">' +
-                        '<input type="number" name="ingredients[' + idx + '][grams]" min="0.1" step="any" required placeholder="Size" ' +
-                            'class="ingredient-grams-input w-full rounded-xl border border-stone-300 bg-white py-2 pl-3 pr-14 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">' +
-                        '<span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-stone-500">grams</span>' +
+                '<div class="flex items-center gap-2 sm:w-72">' +
+                    '<div class="flex flex-1 items-center gap-1.5">' +
+                        '<input type="number" name="ingredients[' + idx + '][amount]" min="0.1" step="any" required placeholder="50" ' +
+                            'class="ingredient-amount-input w-24 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">' +
+                        '<select name="ingredients[' + idx + '][unit]" required aria-label="Ingredient unit" ' +
+                            'class="ingredient-unit-select flex-1 rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-sm text-stone-900 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">' +
+                            unitOptionsHtml +
+                        '</select>' +
                     '</div>' +
                     '<button type="button" class="delete-ingredient-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600" aria-label="Delete ingredient" title="Delete ingredient">' +
                         '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4">' +

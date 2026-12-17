@@ -11,11 +11,29 @@ use Illuminate\Support\Str;
 
 class RecipeController extends Controller
 {
+    public const INGREDIENT_UNITS = [
+        'grams',
+        'kilograms',
+        'ounces',
+        'pounds',
+        'milliliters',
+        'liters',
+        'cups',
+        'teaspoons',
+        'tablespoons',
+        'pints',
+        'pieces',
+        'slices',
+        'cloves',
+        'pinches',
+    ];
+
     public function index(){
-        $recipes= DB::table('Recipes')
-        ->leftJoin('User','Recipes.user_id','=','User.user_id')
-        -> select('Recipes.*','User.username as username')
-        ->get();
+        $recipes = DB::table('Recipes')
+            ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
+            ->select('Recipes.*', 'User.username as username')
+            ->orderByRaw('"Recipes".created_at DESC NULLS LAST')
+            ->get();
         
         $likedIds = session()->has('user')
             ? DB::table('LikedRecipes')
@@ -167,33 +185,45 @@ class RecipeController extends Controller
             'Vegetarian',
         ];
 
-        return view('post', compact('ingredientSuggestions', 'categorySuggestions'));
+        $unitOptions = self::INGREDIENT_UNITS;
+        $isLoggedIn = session()->has('user') && !empty(session('user.user_id'));
+
+        return view('post', compact('ingredientSuggestions', 'categorySuggestions', 'unitOptions', 'isLoggedIn'));
     }
 
     public function store(Request $request)
     {
+        if (!session()->has('user') || empty(session('user.user_id'))) {
+            return redirect('/post')
+                ->withErrors(['auth' => 'You need to make an account and log in before posting a recipe.']);
+        }
+
         $validated = $request->validate([
-            'image'              => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:5120'],
-            'title'              => ['required', 'string', 'max:255'],
-            'description'        => ['nullable', 'string', 'max:5000'],
-            'cooking_time'       => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
-            'serving'            => ['nullable', 'integer', 'min:1', 'max:1000'],
-            'category'           => ['nullable', 'string', 'max:100'],
-            'ingredients'        => ['required', 'array', 'min:1'],
-            'ingredients.*.name' => ['required', 'string', 'max:255'],
-            'ingredients.*.grams'=> ['required', 'numeric', 'min:0.1', 'max:100000'],
-            'instructions'       => ['required', 'array', 'min:1'],
-            'instructions.*'     => ['required', 'string', 'max:5000'],
+            'image'               => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:5120'],
+            'title'               => ['required', 'string', 'max:255'],
+            'description'         => ['nullable', 'string', 'max:5000'],
+            'cooking_time'        => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'serving'             => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'category'            => ['nullable', 'string', 'max:100'],
+            'ingredients'         => ['required', 'array', 'min:1'],
+            'ingredients.*.name'  => ['required', 'string', 'max:255'],
+            'ingredients.*.amount'=> ['required', 'numeric', 'min:0.1', 'max:100000'],
+            'ingredients.*.unit'  => ['required', 'string', 'in:' . implode(',', self::INGREDIENT_UNITS)],
+            'instructions'        => ['required', 'array', 'min:1'],
+            'instructions.*'      => ['required', 'string', 'max:5000'],
         ], [
-            'image.mimes'                 => 'Only PNG and JPG image files are allowed.',
-            'image.max'                   => 'Image size must not exceed 5MB.',
-            'cooking_time.regex'          => 'Cooking time must be a valid time (HH:MM).',
-            'ingredients.required'        => 'Please add at least one ingredient.',
-            'ingredients.*.name.required' => 'Each ingredient must have a name.',
-            'ingredients.*.grams.required'=> 'Each ingredient must include its size in grams.',
-            'ingredients.*.grams.numeric' => 'Ingredient size in grams must be a number.',
-            'instructions.required'       => 'Please add at least one recipe instruction.',
-            'instructions.*.required'     => 'Instruction steps cannot be empty.',
+            'image.mimes'                  => 'Only PNG and JPG image files are allowed.',
+            'image.max'                    => 'Image size must not exceed 5MB.',
+            'cooking_time.regex'           => 'Cooking time must be a valid time (HH:MM).',
+            'ingredients.required'         => 'Please add at least one ingredient.',
+            'ingredients.*.name.required'  => 'Each ingredient must have a name.',
+            'ingredients.*.amount.required'=> 'Each ingredient must include a size amount.',
+            'ingredients.*.amount.numeric' => 'Ingredient size amount must be a number.',
+            'ingredients.*.amount.min'     => 'Ingredient size amount must be greater than 0.',
+            'ingredients.*.unit.required'  => 'Each ingredient must include a unit.',
+            'ingredients.*.unit.in'        => 'Please select a valid ingredient unit.',
+            'instructions.required'        => 'Please add at least one recipe instruction.',
+            'instructions.*.required'      => 'Instruction steps cannot be empty.',
         ]);
 
         $imageName = '';
@@ -225,20 +255,18 @@ class RecipeController extends Controller
             $imageName = $filename;
         }
 
-        $ingredientEntries = [];
+        $ingredientNames = [];
         $formattedIngredients = [];
         $cleanedIngredients = [];
 
         foreach ($validated['ingredients'] as $item) {
             $name = trim((string) $item['name']);
-            $grams = (float) $item['grams'];
-            $gramsLabel = rtrim(rtrim(number_format($grams, 2, '.', ''), '0'), '.');
+            $amount = (float) $item['amount'];
+            $amountLabel = rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.');
+            $unit = trim((string) $item['unit']);
 
-            $ingredientEntries[] = [
-                'name'  => $name,
-                'grams' => $grams,
-            ];
-            $formattedIngredients[] = "{$gramsLabel}g {$name}";
+            $ingredientNames[] = $name;
+            $formattedIngredients[] = "{$amountLabel} {$unit} {$name}";
             $cleanedIngredients[] = $name;
         }
 
@@ -254,6 +282,8 @@ class RecipeController extends Controller
             $cookingTime .= ':00';
         }
 
+        $addedNewIngredient = false;
+
         try {
             DB::transaction(function () use (
                 $recipeId,
@@ -263,7 +293,8 @@ class RecipeController extends Controller
                 $cleanedIngredients,
                 $instructionSteps,
                 $cookingTime,
-                $ingredientEntries
+                $ingredientNames,
+                &$addedNewIngredient
             ) {
                 DB::table('Recipes')->insert([
                     'recipe_id'           => $recipeId,
@@ -282,28 +313,28 @@ class RecipeController extends Controller
                     'comment_count'       => 0,
                     'role'                => 'User',
                     'user_id'             => session('user.user_id'),
+                    'created_at'          => now(),
                 ]);
 
-                foreach ($ingredientEntries as $entry) {
-                    $ingredientId = DB::table('Ingredients')
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($entry['name'])])
-                        ->value('ingredient_id');
+                foreach ($ingredientNames as $ingredientName) {
+                    $exists = DB::table('Ingredients')
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($ingredientName)])
+                        ->exists();
 
-                    if (!$ingredientId) {
-                        $ingredientId = Str::uuid()->toString();
+                    if (!$exists) {
                         DB::table('Ingredients')->insert([
-                            'ingredient_id' => $ingredientId,
-                            'name'          => $entry['name'],
+                            'ingredient_id' => Str::uuid()->toString(),
+                            'name'          => $ingredientName,
                             'category'      => null,
                         ]);
+                        $addedNewIngredient = true;
                     }
-
-                    DB::table('RecipeIngredients')->insert([
-                        'recipe_id'     => $recipeId,
-                        'ingredient_id' => $ingredientId,
-                        'quantity'      => $entry['grams'],
-                    ]);
                 }
+
+                DB::table('SavedRecipes')->insert([
+                    'user_id'   => session('user.user_id'),
+                    'recipe_id' => $recipeId,
+                ]);
             });
         } catch (\Throwable $e) {
             if ($imageName !== '') {
@@ -316,6 +347,10 @@ class RecipeController extends Controller
             return back()
                 ->withErrors(['publish' => 'Failed to save recipe: ' . $e->getMessage()])
                 ->withInput();
+        }
+
+        if ($addedNewIngredient) {
+            Cache::forget('post_ingredient_suggestions_v1');
         }
 
         return redirect('/post')->with('success', 'Recipe "' . trim($validated['title']) . '" published successfully!')->with('published_recipe_id', $recipeId);
