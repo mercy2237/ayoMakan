@@ -113,7 +113,25 @@ class RecipeController extends Controller
             'recipes', 'likedIds', 'savedIds', 'selected', 'heroes', 'hasMore', 'limit', 'ingredientOptions'
         ));
     }
+    public function toggleLike($id)
+    {
+        if (!session()->has('user')) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
 
+        $active = $this->toggle('LikedRecipes', $id);
+
+        DB::table('Recipes')->where('recipe_id', $id)->update([
+            'like_count' => DB::raw($active
+                ? 'coalesce(like_count, 0) + 1'
+                : 'greatest(coalesce(like_count, 0) - 1, 0)'),
+        ]);
+
+        return response()->json([
+            'active' => $active,
+            'like_count' => DB::table('Recipes')->where('recipe_id', $id)->value('like_count'),
+        ]);
+    }
     public function toggleSave($id){
         if (!session()->has('user')) {
             return response()->json(['message' => 'Unauthenticated'], 401);
@@ -144,5 +162,59 @@ class RecipeController extends Controller
         $recipe = DB::table('Recipes')->where('recipe_id',$id)->first();
         abort_if(!$recipe,404);
         return view('recipedetail',compact('recipe'));
+    }
+
+        public function saved(Request $request)
+    {
+        return $this->userRecipes('SavedRecipes', 'saved', $request);
+    }
+
+    public function liked(Request $request)
+    {
+        return $this->userRecipes('LikedRecipes', 'liked', $request);
+    }
+
+    private function userRecipes(string $table, string $view, Request $request)
+    {
+        if (!session()->has('user')) {
+            return redirect('/login');
+        }
+
+        $userId = session('user.user_id');
+
+        $query = DB::table($table)
+            ->join('Recipes', "$table.recipe_id", '=', 'Recipes.recipe_id')
+            ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
+            ->where("$table.user_id", $userId)
+            ->select('Recipes.*', 'User.username as username');
+
+        if ($request->filled('category')) {
+            if ($request->category === 'Quick & easy') {
+                $query->where('Recipes.cooking_time', '<=', '00:30:00');
+            } else {
+                $query->whereRaw('"Recipes".category ILIKE ?', ['%' . $request->category . '%']);
+            }
+        }
+
+        match ($request->input('level')) {
+            'easy'   => $query->where('Recipes.cooking_time', '<=', '00:30:00'),
+            'medium' => $query->where('Recipes.cooking_time', '>', '00:30:00')
+                              ->where('Recipes.cooking_time', '<=', '01:00:00'),
+            'hard'   => $query->where('Recipes.cooking_time', '>', '01:00:00'),
+            default  => null,
+        };
+
+        match ($request->input('sort')) {
+            'liked'    => $query->orderByRaw('coalesce("Recipes".like_count, 0) desc'),
+            'recent'   => $query->orderByRaw("\"$table\".created_at DESC NULLS LAST"),
+            'duration' => $query->orderByRaw('"Recipes".cooking_time ASC NULLS LAST'),
+            default    => null,
+        };
+
+        $recipes  = $query->get();
+        $likedIds = DB::table('LikedRecipes')->where('user_id', $userId)->pluck('recipe_id')->all();
+        $savedIds = DB::table('SavedRecipes')->where('user_id', $userId)->pluck('recipe_id')->all();
+
+        return view($view, compact('recipes', 'likedIds', 'savedIds'));
     }
 }
