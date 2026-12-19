@@ -105,7 +105,7 @@ class LoginController extends Controller
         if ($res->failed()) {
             $error = $res->json('error_code') === 'email_not_confirmed'
                 ? 'Please confirm your email before logging in.'
-                : 'Email or password is incorect';
+                : 'Email or password is incorrect';
 
             return back()
                 ->withErrors(['email' => $error])

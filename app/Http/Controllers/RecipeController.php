@@ -28,27 +28,48 @@ class RecipeController extends Controller
         'pinches',
     ];
 
-    public function index(){
-        $recipes = DB::table('Recipes')
+    private function limitFrom(Request $request): int
+    {
+        return min(max((int) $request->query('limit', 9), 9), 60);
+    }
+
+    // Applies the limit, and returns [$recipes, $hasMore]
+    private function withMore($query, int $limit): array
+    {
+        $rows = $query->limit($limit + 1)->get();   // fetch ONE extra
+        $hasMore = $rows->count() > $limit;         // true only if more than $limit exist
+        return [$rows->take($limit), $hasMore];
+    }
+
+    private function userIds(string $table): array
+    {
+        return session()->has('user')
+            ? DB::table($table)->where('user_id', session('user.user_id'))->pluck('recipe_id')->all()
+            : [];
+    }   
+    public function index(Request $request){
+        $limit = $this->limitFrom($request);
+
+        $query = DB::table('Recipes')
             ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
             ->select('Recipes.*', 'User.username as username')
-            ->orderByRaw('"Recipes".created_at DESC NULLS LAST')
-            ->get();
+            ->orderByRaw('"Recipes".created_at DESC NULLS LAST');
         
-        $likedIds = session()->has('user')
-            ? DB::table('LikedRecipes')
-            ->where('user_id',session('user.user_id'))
-            ->pluck('recipe_id')
-            ->all()
-            :[];
         
-        $savedIds = session()->has('user')
-            ? DB::table('SavedRecipes')
-            ->where('user_id',session('user.user_id'))
-            ->pluck('recipe_id')
-            ->all()
-            :[];
-        return view('recipe', compact('recipes','likedIds','savedIds'));
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+
+            $query->where(function ($q) use ($search) {
+                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
+                ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
+            });
+        }
+        [$recipes,$hasMore]= $this->withMore($query,$limit);
+
+        $likedIds = $this->userIds('LikedRecipes');
+        $savedIds = $this->userIds('SavedRecipes');
+
+        return view('recipe', compact('recipes','hasMore','limit','likedIds','savedIds'));
     }
 
     public function home(Request $request){
@@ -98,6 +119,10 @@ class RecipeController extends Controller
         $query = DB::table('Recipes')
             ->leftJoin('User','Recipes.user_id','=','User.user_id')
             ->select('Recipes.*','User.username as username');
+        
+        if ($request->filled('search')) {
+            $query->whereRaw('"Recipes".title ILIKE ?', ['%' . $request->search . '%']);
+        }//so that search bar works
 
         if ($selected->isNotEmpty()) {
             $parts = [];
@@ -117,7 +142,7 @@ class RecipeController extends Controller
         }
 
         $recipes = $query->get();
-
+    
         $hasMore = $recipes->count() > $limit;
         $recipes = $recipes->take($limit);
 
@@ -133,6 +158,7 @@ class RecipeController extends Controller
             'recipes', 'likedIds', 'savedIds', 'selected', 'heroes', 'hasMore', 'limit', 'ingredientOptions'
         ));
     }
+
     public function toggleLike($id)
     {
         if (!session()->has('user')) {
@@ -385,18 +411,21 @@ class RecipeController extends Controller
     }
 
     public function show($id){
-        $recipe = DB::table('Recipes')->where('recipe_id',$id)->first();
+        $recipe = DB::table('Recipes')
+        ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
+        ->select('Recipes.*', 'User.username as username')
+        ->where('recipe_id',$id)->first();
+        
         abort_if(!$recipe,404);
         return view('recipedetail',compact('recipe'));
     }
 
-        public function saved(Request $request)
+    public function saved(Request $request)
     {
         return $this->userRecipes('SavedRecipes', 'saved', $request);
     }
 
-    public function liked(Request $request)
-    {
+    public function liked(Request $request){
         return $this->userRecipes('LikedRecipes', 'liked', $request);
     }
 
@@ -413,7 +442,15 @@ class RecipeController extends Controller
             ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
             ->where("$table.user_id", $userId)
             ->select('Recipes.*', 'User.username as username');
+        
+            if ($request->filled('search')) {
+            $search = $request->input('search');
 
+            $query->where(function ($q) use ($search) {
+                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
+                ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
+            });
+        }
         if ($request->filled('category')) {
             if ($request->category === 'Quick & easy') {
                 $query->where('Recipes.cooking_time', '<=', '00:30:00');
@@ -437,10 +474,14 @@ class RecipeController extends Controller
             default    => null,
         };
 
-        $recipes  = $query->get();
-        $likedIds = DB::table('LikedRecipes')->where('user_id', $userId)->pluck('recipe_id')->all();
-        $savedIds = DB::table('SavedRecipes')->where('user_id', $userId)->pluck('recipe_id')->all();
+        $total = (clone $query)->reorder()->count();
 
-        return view($view, compact('recipes', 'likedIds', 'savedIds'));
+        $limit = $this->limitFrom($request);
+
+        [$recipes,$hasMore]= $this->withMore($query,$limit);
+        $likedIds = $this->userIds('LikedRecipes');
+        $savedIds = $this->userIds('SavedRecipes');
+
+        return view($view, compact('recipes', 'likedIds', 'savedIds','hasMore','limit','total'));
     }
 }
