@@ -7,7 +7,7 @@
 @endphp
 
 {{-- HERO --}}
-<section class="mx-auto grid max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-2">
+<section class="w-full mx-auto grid max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-2">
     <div>
         <h1 class="text-4xl font-bold leading-tight text-green-950 md:text-5xl">
             Cook with what<br>you already have.
@@ -51,12 +51,12 @@
 </section>
 
 {{-- WHAT'S IN YOUR KITCHEN --}}
-<section id="kitchen" class="mx-auto max-w-6xl px-5">
+<section id="kitchen" class="mx-auto w-full max-w-6xl px-5">
     <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
         <h2 class="mb-3 text-lg font-bold text-green-950">What's in your kitchen?</h2>
 
         <div class="flex flex-wrap items-start gap-3">
-            <div class="relative w-full sm:w-72">
+            <div class="w-full sm:w-72">
                 <input id="ingredient-input" type="text" autocomplete="off"
                        placeholder="Search ingredient..."
                        class="w-full rounded-lg border border-stone-300 px-4 py-2 outline-none focus:border-[#e77c4f]">
@@ -77,6 +77,9 @@
 
 {{-- RESULTS / FAVOURITES --}}
 <section id="results" class="mx-auto max-w-6xl px-5 py-12">
+    <div>
+        <x-search-bar action="/" placeholder="Search recipes..." />
+    </div>
     <div class="mb-5 flex items-center justify-between">
         @if ($selected->isNotEmpty())
             <h2 class="text-2xl font-bold text-green-950">Recipes with {{ $selected->implode(', ') }}</h2>
@@ -88,7 +91,6 @@
             <h2 class="text-2xl font-bold text-green-950">This week's favourites</h2>
         @endif
     </div>
-
     @if ($recipes->isEmpty())
         <p class="rounded-xl bg-white p-6 text-stone-600">
             No recipe found with {{ $selected->implode(' + ') }}. Try removing an ingredient or picking different ones.
@@ -104,14 +106,9 @@
         </div>
 
         @if ($hasMore ?? false)
-            @php
-                $moreUrl = '/?limit=' . ($limit + 9);
-                if ($selected->isNotEmpty()) {
-                    $moreUrl .= '&ingredients=' . urlencode($selected->implode(','));
-                }
-            @endphp
-            <x-view-more :url="$moreUrl" />
+            <x-view-more :url="request()->fullUrlWithQuery(['limit' => $limit + 9])" />
         @endif
+
     @endif
 </section>
 

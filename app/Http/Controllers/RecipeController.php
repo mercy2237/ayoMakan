@@ -55,8 +55,17 @@ class RecipeController extends Controller
             ->select('Recipes.*', 'User.username as username')
             ->orderByRaw('"Recipes".created_at DESC NULLS LAST');
         
-            [$recipes,$hasMore]= $this->withMore($query,$limit);
         
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+
+            $query->where(function ($q) use ($search) {
+                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
+                ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
+            });
+        }
+        [$recipes,$hasMore]= $this->withMore($query,$limit);
+
         $likedIds = $this->userIds('LikedRecipes');
         $savedIds = $this->userIds('SavedRecipes');
 
@@ -110,6 +119,10 @@ class RecipeController extends Controller
         $query = DB::table('Recipes')
             ->leftJoin('User','Recipes.user_id','=','User.user_id')
             ->select('Recipes.*','User.username as username');
+        
+        if ($request->filled('search')) {
+            $query->whereRaw('"Recipes".title ILIKE ?', ['%' . $request->search . '%']);
+        }//so that search bar works
 
         if ($selected->isNotEmpty()) {
             $parts = [];
@@ -129,7 +142,7 @@ class RecipeController extends Controller
         }
 
         $recipes = $query->get();
-
+    
         $hasMore = $recipes->count() > $limit;
         $recipes = $recipes->take($limit);
 
@@ -398,7 +411,11 @@ class RecipeController extends Controller
     }
 
     public function show($id){
-        $recipe = DB::table('Recipes')->where('recipe_id',$id)->first();
+        $recipe = DB::table('Recipes')
+        ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
+        ->select('Recipes.*', 'User.username as username')
+        ->where('recipe_id',$id)->first();
+        
         abort_if(!$recipe,404);
         return view('recipedetail',compact('recipe'));
     }
@@ -425,7 +442,15 @@ class RecipeController extends Controller
             ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
             ->where("$table.user_id", $userId)
             ->select('Recipes.*', 'User.username as username');
+        
+            if ($request->filled('search')) {
+            $search = $request->input('search');
 
+            $query->where(function ($q) use ($search) {
+                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
+                ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
+            });
+        }
         if ($request->filled('category')) {
             if ($request->category === 'Quick & easy') {
                 $query->where('Recipes.cooking_time', '<=', '00:30:00');

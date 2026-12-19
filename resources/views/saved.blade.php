@@ -4,7 +4,7 @@
 
 <div class="mx-auto max-w-6xl px-5 py-6">
     <x-recipe-filters action="/saved" title="Saved Recipes" :count="$total" recent-label="Recently saved" />
-
+    <x-search-bar action="/saved" placeholder="Search saved recipes..."/>
     @if ($recipes->isEmpty())
         <p class="text-stone-500">You haven't saved any recipes yet.</p>
     @else

@@ -4,7 +4,7 @@
 
 <div class="mx-auto max-w-6xl px-5 py-6">
     <x-recipe-filters action="/liked" title="Liked Recipes" :count="$total" recent-label="Recently liked" />
-
+    <x-search-bar action="/liked" placeholder="Search liked recipes..."/>
     @if ($recipes->isEmpty())
         <p class="text-stone-500">You haven't liked any recipes yet.</p>
     @else
