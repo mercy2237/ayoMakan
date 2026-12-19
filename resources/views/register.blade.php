@@ -89,4 +89,5 @@
         document.getElementById('placeholder').classList.add('hidden');
     });
 </script>
+@include('components.footer')
 @endsection
