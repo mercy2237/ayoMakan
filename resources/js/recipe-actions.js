@@ -28,6 +28,6 @@ document.addEventListener('click', async (e) => {
     svg.classList.toggle('fill-none', !data.active);
 
     if (btn.dataset.action === 'like') {
-        btn.querySelector('.like_count').textContent = data.like_count;
+        btn.querySelector('.like-count').textContent = data.like_count;
     }
 });

@@ -18,14 +18,8 @@ Route::post('/recipes/{id}/save', [RecipeController::class, 'toggleSave']);
 
 Route::get('/recipedetail/{id}', [RecipeController::class, 'show']);
 
-Route::get('/saved', function () {
-    return view('saved');
-});
-
-Route::get('/liked', function () {
-    return view('liked');
-
-});
+Route::get('/saved', [RecipeController::class, 'saved']);
+Route::get('/liked', [RecipeController::class, 'liked']);
 
 Route::get('/post', function () {
     return view('post');
