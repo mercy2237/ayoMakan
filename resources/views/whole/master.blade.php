@@ -8,7 +8,7 @@
     <!-- <link href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-MKn5NWVBEuQXJE7TSKSgPUmMiSCmVTfCsR+VSSeQpHnoyJQZZFn/kBn+Ht5jZDPQ" crossorigin="anonymous"> -->
     @vite(['resources/css/app.css', 'resources/js/app.js']) 
 </head>
-<body class="bg-[#fffcf1]">
+<body class="flex min-h-screen flex-col bg-[#fffcf1]">
     @yield('content')
 </body>
 </html>

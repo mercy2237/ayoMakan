@@ -110,20 +110,12 @@
                     $moreUrl .= '&ingredients=' . urlencode($selected->implode(','));
                 }
             @endphp
-            <div class="mt-8 text-center">
-                <a id="view-more" href="{{ $moreUrl }}"
-                   class="inline-block rounded-lg border border-green-900 px-6 py-2 text-sm font-medium text-green-900 transition hover:bg-green-900 hover:text-white">
-                    View more
-                </a>
-            </div>
+            <x-view-more :url="$moreUrl" />
         @endif
     @endif
 </section>
 
-{{-- FOOTER --}}
-<footer class="border-t border-gray-300 bg-[#fff8e8] py-6 text-center text-sm text-stone-600">
-    &copy; {{ date('Y') }} AyoMakan. Cook with what you have.
-</footer>
+@include('components.footer')
 
 <script>
     (function () {
@@ -211,20 +203,6 @@
             if (!selected.length) return;
             window.location.href = '/?ingredients=' + encodeURIComponent(selected.join(',')) + '#results';
         });
-
-        var moreBtn = document.getElementById('view-more');
-        if (moreBtn) {
-            moreBtn.addEventListener('click', function () {
-                try { sessionStorage.setItem('keepScroll', String(window.scrollY)); } catch (e) {}
-            });
-        }
-        try {
-            var savedY = sessionStorage.getItem('keepScroll');
-            if (savedY !== null) {
-                sessionStorage.removeItem('keepScroll');
-                window.scrollTo(0, parseInt(savedY, 10));
-            }
-        } catch (e) {}
     })();
 </script>
 
