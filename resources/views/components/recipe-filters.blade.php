@@ -1,42 +1,9 @@
 @props(['action', 'title', 'count' => 0, 'recentLabel' => 'Recently saved'])
-@php
-    $categories = ['Quick & easy', 'Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Snack', 'Appetizer', 'Beverage', 'Vegetarian'];
-    $levels = ['easy', 'medium', 'hard'];
-
-    // clicking an active chip removes that filter; clicking another one sets it
-    $toggle = fn ($key, $value) => request()->fullUrlWithQuery([$key => request($key) === $value ? null : $value]);
-
-    $chip = 'inline-flex items-center rounded-full border px-4 py-1.5 text-sm font-medium transition';
-    $on   = 'border-[#e77c4f] bg-[#e77c4f] text-white shadow-sm';
-    $off  = 'border-stone-300 bg-white text-green-900 hover:border-[#e77c4f] hover:text-[#e77c4f]';
-@endphp
-
-{{-- filter box --}}
-<div class="mb-8 rounded-2xl border border-[#eadfc4] bg-[#faf1dd] px-6 py-5">
-    <div class="grid grid-cols-[5rem_1fr] items-center gap-x-4 gap-y-3">
-        <span class="text-sm font-semibold text-green-900">Category</span>
-        <div class="flex flex-wrap gap-2">
-            @foreach ($categories as $c)
-                <a href="{{ $toggle('category', $c) }}"
-                   class="{{ $chip }} {{ request('category') === $c ? $on : $off }}">{{ $c }}</a>
-            @endforeach
-        </div>
-
-        <span class="text-sm font-semibold text-green-900">Level</span>
-        <div class="flex flex-wrap items-center gap-2">
-            @foreach ($levels as $l)
-                <a href="{{ $toggle('level', $l) }}"
-                   class="{{ $chip }} capitalize {{ request('level') === $l ? $on : $off }}">{{ $l }}</a>
-            @endforeach
-            <a href="{{ $action }}" class="ml-auto text-sm text-stone-500 underline hover:text-[#e77c4f]">Clear all</a>
-        </div>
-    </div>
-</div>
 
 {{-- heading row: title + count on the left, sort on the right --}}
 <form method="GET" action="{{ $action }}" class="mb-5 flex items-end justify-between">
-    @foreach (['category', 'level'] as $key)
-        @if (request($key))
+    @foreach (['search', 'category', 'level'] as $key)
+        @if (request()->filled($key) && !is_array(request($key)))
             <input type="hidden" name="{{ $key }}" value="{{ request($key) }}">
         @endif
     @endforeach

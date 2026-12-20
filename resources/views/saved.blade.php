@@ -2,13 +2,13 @@
 @section('content')
 @include('components.header')
 
-<div class="mx-auto max-w-6xl px-5 py-6">
+<div class="mx-auto w-full max-w-6xl px-5 py-6">
     <x-recipe-filters action="/saved" title="Saved Recipes" :count="$total" recent-label="Recently saved" />
-    <x-search-bar action="/saved" placeholder="Search saved recipes..."/>
+    <x-search-bar action="/saved" placeholder="Search saved recipes..." :keep="['sort']" />
     @if ($recipes->isEmpty())
         <p class="text-stone-500">You haven't saved any recipes yet.</p>
     @else
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5">
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             @foreach ($recipes as $recipe)
                 <x-recipe-card
                     :recipe="$recipe"

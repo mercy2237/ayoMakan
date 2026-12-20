@@ -47,49 +47,24 @@ class RecipeController extends Controller
             ? DB::table($table)->where('user_id', session('user.user_id'))->pluck('recipe_id')->all()
             : [];
     }   
-    public function index(Request $request){
-        $limit = $this->limitFrom($request);
+    // ---------- shared search helpers ----------
 
-        $query = DB::table('Recipes')
-            ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
-            ->select('Recipes.*', 'User.username as username')
-            ->orderByRaw('"Recipes".created_at DESC NULLS LAST');
-        
-        
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-
-            $query->where(function ($q) use ($search) {
-                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
-                ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
-            });
-        }
-        [$recipes,$hasMore]= $this->withMore($query,$limit);
-
-        $likedIds = $this->userIds('LikedRecipes');
-        $savedIds = $this->userIds('SavedRecipes');
-
-        return view('recipe', compact('recipes','hasMore','limit','likedIds','savedIds'));
-    }
-
-    public function home(Request $request){
-        $selected = collect(explode(',', (string) $request->query('ingredients', '')))
+    // Ingredients typed in "What's in your kitchen?" (only the `ingredients` param)
+    private function selectedIngredients(Request $request)
+    {
+        return collect(explode(',', (string) $request->query('ingredients', '')))
             ->map(fn($s) => trim($s))
             ->filter()
             ->unique()
             ->take(10)
             ->values();
+    }
 
-        $limit = min(max((int) $request->query('limit', 9), 9), 60);
-
-        $heroes = DB::table('Recipes')
-            ->select('recipe_id', 'title', 'image_name')
-            ->orderByRaw('coalesce(like_count, 0) desc')
-            ->limit(5)
-            ->get();
-
-        $ingredientOptions = Cache::remember('ingredient_options_v2', 86400, function () {
-            set_time_limit(180); 
+    // Dropdown options for "What's in your kitchen?"
+    private function ingredientOptions(): array
+    {
+        return Cache::remember('ingredient_options_v2', 86400, function () {
+            set_time_limit(180);
 
             $names = DB::table('Ingredients')->orderBy('name')->pluck('name');
 
@@ -115,44 +90,107 @@ class RecipeController extends Controller
                 ->values()
                 ->all();
         });
+    }
 
-        $query = DB::table('Recipes')
-            ->leftJoin('User','Recipes.user_id','=','User.user_id')
-            ->select('Recipes.*','User.username as username');
-        
+    // "What's in your kitchen?" -> uses ONLY the selected ingredients
+    private function applyIngredientFilter($query, $selected): void
+    {
+        $parts = [];
+        $bindings = [];
+        foreach ($selected as $name) {
+            $parts[] = '(case when exists (select 1 from unnest("Recipes".ingredients) as i where i ~* ?) then 1 else 0 end)';
+            $bindings[] = '\\m' . preg_quote($name, '/') . '(es|s)?\\M';
+        }
+        $score = implode(' + ', $parts);
+
+        $query->whereRaw("($score) = ?", array_merge($bindings, [$selected->count()]));
+    }
+
+    // Main search bar -> uses ONLY keywords (search) + advanced filters (category, level)
+    private function applySearchFilters($query, Request $request): void
+    {
         if ($request->filled('search')) {
-            $query->whereRaw('"Recipes".title ILIKE ?', ['%' . $request->search . '%']);
-        }//so that search bar works
+            $search = $request->input('search');
 
-        if ($selected->isNotEmpty()) {
-            $parts = [];
-            $bindings = [];
-            foreach ($selected as $name) {
-                $parts[] = '(case when exists (select 1 from unnest("Recipes".ingredients) as i where i ~* ?) then 1 else 0 end)';
-                $bindings[] = '\\m' . preg_quote($name, '/') . '(es|s)?\\M';
-            }
-            $score = implode(' + ', $parts);
-
-            $query->whereRaw("($score) = ?", array_merge($bindings, [$selected->count()]))
-                ->orderByRaw('coalesce("Recipes".like_count, 0) desc')
-                ->limit($limit + 1); 
-        } else {
-            $query->orderByRaw('coalesce("Recipes".like_count, 0) desc')
-                ->limit($limit + 1);
+            $query->where(function ($q) use ($search) {
+                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
+                  ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
+            });
         }
 
-        $recipes = $query->get();
-    
-        $hasMore = $recipes->count() > $limit;
-        $recipes = $recipes->take($limit);
+        if ($request->filled('category')) {
+            if ($request->category === 'Quick & easy') {
+                $query->where('Recipes.cooking_time', '<=', '00:30:00');
+            } else {
+                $query->whereRaw('"Recipes".category ILIKE ?', ['%' . $request->category . '%']);
+            }
+        }
 
-        $likedIds = session()->has('user')
-            ? DB::table('LikedRecipes')->where('user_id', session('user.user_id'))->pluck('recipe_id')->all()
-            : [];
+        match ($request->input('level')) {
+            'easy'   => $query->where('Recipes.cooking_time', '<=', '00:30:00'),
+            'medium' => $query->where('Recipes.cooking_time', '>', '00:30:00')
+                              ->where('Recipes.cooking_time', '<=', '01:00:00'),
+            'hard'   => $query->where('Recipes.cooking_time', '>', '01:00:00'),
+            default  => null,
+        };
+    }
 
-        $savedIds = session()->has('user')
-            ? DB::table('SavedRecipes')->where('user_id', session('user.user_id'))->pluck('recipe_id')->all()
-            : [];
+    // ---------- pages ----------
+
+    public function index(Request $request)
+    {
+        $limit = $this->limitFrom($request);
+        $selected = $this->selectedIngredients($request);
+
+        $query = DB::table('Recipes')
+            ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
+            ->select('Recipes.*', 'User.username as username')
+            ->orderByRaw('"Recipes".created_at DESC NULLS LAST');
+
+        // The two search methods never mix: kitchen mode ignores search/category/level
+        if ($selected->isNotEmpty()) {
+            $this->applyIngredientFilter($query, $selected);
+        } else {
+            $this->applySearchFilters($query, $request);
+        }
+
+        [$recipes, $hasMore] = $this->withMore($query, $limit);
+
+        $likedIds = $this->userIds('LikedRecipes');
+        $savedIds = $this->userIds('SavedRecipes');
+        $ingredientOptions = $this->ingredientOptions();
+
+        return view('recipe', compact(
+            'recipes', 'hasMore', 'limit', 'likedIds', 'savedIds', 'selected', 'ingredientOptions'
+        ));
+    }
+
+    public function home(Request $request)
+    {
+        $selected = $this->selectedIngredients($request);
+        $limit = $this->limitFrom($request);
+
+        $heroes = DB::table('Recipes')
+            ->select('recipe_id', 'title', 'image_name')
+            ->orderByRaw('coalesce(like_count, 0) desc')
+            ->limit(5)
+            ->get();
+
+        $ingredientOptions = $this->ingredientOptions();
+
+        $query = DB::table('Recipes')
+            ->leftJoin('User', 'Recipes.user_id', '=', 'User.user_id')
+            ->select('Recipes.*', 'User.username as username')
+            ->orderByRaw('coalesce("Recipes".like_count, 0) desc');
+
+        if ($selected->isNotEmpty()) {
+            $this->applyIngredientFilter($query, $selected);
+        }
+
+        [$recipes, $hasMore] = $this->withMore($query, $limit);
+
+        $likedIds = $this->userIds('LikedRecipes');
+        $savedIds = $this->userIds('SavedRecipes');
 
         return view('home', compact(
             'recipes', 'likedIds', 'savedIds', 'selected', 'heroes', 'hasMore', 'limit', 'ingredientOptions'
@@ -444,29 +482,8 @@ class RecipeController extends Controller
             ->where("$table.user_id", $userId)
             ->select('Recipes.*', 'User.username as username');
         
-            if ($request->filled('search')) {
-            $search = $request->input('search');
 
-            $query->where(function ($q) use ($search) {
-                $q->where('Recipes.title', 'ILIKE', "%{$search}%")
-                ->orWhere('Recipes.description', 'ILIKE', "%{$search}%");
-            });
-        }
-        if ($request->filled('category')) {
-            if ($request->category === 'Quick & easy') {
-                $query->where('Recipes.cooking_time', '<=', '00:30:00');
-            } else {
-                $query->whereRaw('"Recipes".category ILIKE ?', ['%' . $request->category . '%']);
-            }
-        }
-
-        match ($request->input('level')) {
-            'easy'   => $query->where('Recipes.cooking_time', '<=', '00:30:00'),
-            'medium' => $query->where('Recipes.cooking_time', '>', '00:30:00')
-                              ->where('Recipes.cooking_time', '<=', '01:00:00'),
-            'hard'   => $query->where('Recipes.cooking_time', '>', '01:00:00'),
-            default  => null,
-        };
+        $this->applySearchFilters($query, $request);
 
         match ($request->input('sort')) {
             'liked'    => $query->orderByRaw('coalesce("Recipes".like_count, 0) desc'),
