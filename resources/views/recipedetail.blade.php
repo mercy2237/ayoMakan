@@ -163,6 +163,10 @@
             <p class="mt-3 rounded-xl bg-green-100 px-4 py-2 text-sm text-green-900">{{ session('success') }}</p>
         @endif
 
+        @error('reply')
+            <p class="mt-3 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700">{{ $message }}</p>
+        @enderror
+
         @if ($me)
             <form method="POST" action="/recipes/{{ $recipe->recipe_id }}/comments"
                   class="mt-4 flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3">
@@ -189,18 +193,122 @@
 
         <div class="mt-6 space-y-5">
             @forelse ($comments as $c)
-                <div class="flex gap-3">
+                @php
+                    $isMine = $me && (string) $c->user_id === (string) $me['user_id'];
+                    $thread = $replies->where('comment_id', $c->comment_id);
+                @endphp
+
+                <div class="flex gap-3" id="comment-{{ $c->comment_id }}">
                     <div class="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-stone-200">
                         @if ($pic($c->profile_pic))
                             <img src="{{ $pic($c->profile_pic) }}" class="h-full w-full object-cover" alt="">
                         @endif
                     </div>
-                    <div>
+
+                    <div class="flex-1" data-comment>
                         <p class="text-sm font-semibold text-green-950">
                             {{ $c->username }}
                             <span class="ml-2 text-xs font-normal text-stone-500">{{ \Carbon\Carbon::parse($c->created_at)->diffForHumans() }}</span>
                         </p>
-                        <p class="text-sm text-stone-700">{{ $c->text }}</p>
+
+                        <p class="comment-text text-sm text-stone-700">{{ $c->text }}</p>
+
+                        {{-- one line --}}
+                        @if ($me)
+                            <div class="comment-actions mt-1 flex items-center gap-3 text-xs">
+                                <button type="button" class="reply-toggle-btn text-stone-500 hover:text-[#e77c4f]">Reply</button>
+
+                                @if ($isMine)
+                                    <button type="button" class="edit-comment-btn text-stone-500 hover:text-[#e77c4f]">Edit</button>
+
+                                    <form method="POST" action="/comments/{{ $c->comment_id }}"
+                                        onsubmit="return confirm('Delete this comment?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="text-stone-500 hover:text-red-600">Delete</button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endif
+
+                        {{-- edit --}}
+                        @if ($isMine)
+                            <form method="POST" action="/comments/{{ $c->comment_id }}" class="edit-comment-form mt-2 hidden">
+                                @csrf
+                                @method('PUT')
+                                <textarea name="content" rows="2" required maxlength="1000"
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">{{ $c->text }}</textarea>
+                                <div class="mt-2 flex gap-2">
+                                    <button type="submit" class="rounded-lg bg-[#e77c4f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#dc581f]">Save</button>
+                                    <button type="button" class="cancel-edit-btn rounded-lg border border-stone-300 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100">Cancel</button>
+                                </div>
+                            </form>
+                        @endif
+
+                        {{-- reply --}}
+                        @if ($me)
+                            <form method="POST" action="/comments/{{ $c->comment_id }}/replies" class="reply-form mt-2 hidden">
+                                @csrf
+                                <textarea name="reply" rows="2" required maxlength="1000" placeholder="Write a reply..."
+                                        class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]"></textarea>
+                                <div class="mt-2 flex gap-2">
+                                    <button type="submit" class="rounded-lg bg-[#e77c4f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#dc581f]">Reply</button>
+                                    <button type="button" class="reply-cancel-btn rounded-lg border border-stone-300 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100">Cancel</button>
+                                </div>
+                            </form>
+                        @endif
+
+                        {{-- replies --}}
+                        @if ($thread->isNotEmpty())
+                            <div class="mt-3 space-y-3 border-l-2 border-stone-200 pl-4">
+                                @foreach ($thread as $r)
+                                    <div class="flex gap-2.5">
+                                        <div class="h-7 w-7 shrink-0 overflow-hidden rounded-full bg-stone-200">
+                                            @if ($pic($r->profile_pic))
+                                                <img src="{{ $pic($r->profile_pic) }}" class="h-full w-full object-cover" alt="">
+                                            @endif
+                                        </div>
+
+                                        <div class="flex-1" data-reply>
+                                            <p class="text-xs font-semibold text-green-950">
+                                                {{ $r->username }}
+                                                <span class="ml-2 font-normal text-stone-500">{{ \Carbon\Carbon::parse($r->created_at)->diffForHumans() }}</span>
+                                            </p>
+
+                                            <p class="reply-text text-sm text-stone-700">{{ $r->text }}</p>
+
+                                            @if ($me && (string) $r->user_id === (string) $me['user_id'])
+                                                {{-- edit or delete --}}
+                                                <div class="reply-actions mt-0.5 flex items-center gap-3 text-xs">
+                                                    <button type="button" class="edit-reply-btn text-stone-500 hover:text-[#e77c4f]">Edit</button>
+
+                                                    <form method="POST" action="/replies/{{ $r->reply_id }}"
+                                                        onsubmit="return confirm('Delete this reply?');">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="text-stone-500 hover:text-red-600">Delete</button>
+                                                    </form>
+                                                </div>
+
+                                                {{-- edit form --}}
+                                                <form method="POST" action="/replies/{{ $r->reply_id }}" class="edit-reply-form mt-2 hidden">
+                                                    @csrf
+                                                    @method('PUT')
+                                                    <textarea name="reply" rows="2" required maxlength="1000"
+                                                            class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">{{ $r->text }}</textarea>
+                                                    <div class="mt-2 flex gap-2">
+                                                        <button type="submit"
+                                                                class="rounded-lg bg-[#e77c4f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#dc581f]">Save</button>
+                                                        <button type="button"
+                                                                class="edit-reply-cancel-btn rounded-lg border border-stone-300 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100">Cancel</button>
+                                                    </div>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                 </div>
             @empty
@@ -281,6 +389,72 @@
         });
 
         paint();
+    })();
+</script>
+
+<script>
+    (function () {
+        function toggle(box, editing) {
+            box.querySelector('.comment-text').classList.toggle('hidden', editing);
+            box.querySelector('.comment-actions').classList.toggle('hidden', editing);
+            box.querySelector('.edit-comment-form').classList.toggle('hidden', !editing);
+        }
+
+        document.querySelectorAll('.edit-comment-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var box = btn.closest('[data-comment]');
+                toggle(box, true);
+                box.querySelector('textarea').focus();
+            });
+        });
+
+        document.querySelectorAll('.cancel-edit-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                toggle(btn.closest('[data-comment]'), false);
+            });
+        });
+    })();
+</script>
+
+<script>
+    (function () {
+        document.querySelectorAll('.reply-toggle-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var form = btn.closest('[data-comment]').querySelector('.reply-form');
+                form.classList.toggle('hidden');
+                if (!form.classList.contains('hidden')) form.querySelector('textarea').focus();
+            });
+        });
+
+        document.querySelectorAll('.reply-cancel-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                btn.closest('.reply-form').classList.add('hidden');
+            });
+        });
+    })();
+</script>
+
+<script>
+    (function () {
+        function toggleReply(box, editing) {
+            box.querySelector('.reply-text').classList.toggle('hidden', editing);
+            box.querySelector('.reply-actions').classList.toggle('hidden', editing);
+            box.querySelector('.edit-reply-form').classList.toggle('hidden', !editing);
+        }
+
+        document.querySelectorAll('.edit-reply-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var box = btn.closest('[data-reply]');
+                toggleReply(box, true);
+                box.querySelector('.edit-reply-form textarea').focus();
+            });
+        });
+
+        document.querySelectorAll('.edit-reply-cancel-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                toggleReply(btn.closest('[data-reply]'), false);
+            });
+        });
     })();
 </script>
 @endsection
