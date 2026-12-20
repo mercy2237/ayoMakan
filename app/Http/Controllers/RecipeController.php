@@ -246,7 +246,7 @@ class RecipeController extends Controller
             'image'               => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:5120'],
             'title'               => ['required', 'string', 'max:255'],
             'description'         => ['nullable', 'string', 'max:5000'],
-            'cooking_time'        => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'cooking_time'        => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'serving'             => ['nullable', 'integer', 'min:1', 'max:1000'],
             'category'            => ['nullable', 'string', 'max:100'],
             'ingredients'         => ['required', 'array', 'min:1'],
@@ -258,6 +258,7 @@ class RecipeController extends Controller
         ], [
             'image.mimes'                  => 'Only PNG and JPG image files are allowed.',
             'image.max'                    => 'Image size must not exceed 5MB.',
+            'cooking_time.required'        => 'Please set the cooking time.',
             'cooking_time.regex'           => 'Cooking time must be a valid time (HH:MM).',
             'ingredients.required'         => 'Please add at least one ingredient.',
             'ingredients.*.name.required'  => 'Each ingredient must have a name.',
@@ -397,7 +398,7 @@ class RecipeController extends Controller
             Cache::forget('post_ingredient_suggestions_v1');
         }
 
-        return redirect('/post')->with('success', 'Recipe "' . trim($validated['title']) . '" published successfully!')->with('published_recipe_id', $recipeId);
+        return redirect('/recipedetail/' . $recipeId)->with('success', 'Recipe published!');
     }
 
     private function toPgTextArray(array $items): string

@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\CommentController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\RecipeDetailController;
 
 Route::get('/', [RecipeController::class, 'home']);
 
@@ -27,3 +29,6 @@ Route::post('/post', [RecipeController::class, 'store'])->name('recipes.store');
 Route::get('/profile', function () {
     return view('profile');
 });
+
+Route::get('/recipedetail/{id}', [RecipeDetailController::class, 'show']);
+Route::post('/recipes/{id}/comments', [CommentController::class, 'store']);

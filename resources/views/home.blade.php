@@ -100,6 +100,7 @@
             @foreach ($recipes as $recipe)
                 <x-recipe-card
                     :recipe="$recipe"
+                    :have="$selected->implode(',')"
                     :liked="in_array($recipe->recipe_id, $likedIds)"
                     :saved="in_array($recipe->recipe_id, $savedIds)" />
             @endforeach
