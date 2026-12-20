@@ -284,7 +284,7 @@ class RecipeController extends Controller
             'image'               => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:5120'],
             'title'               => ['required', 'string', 'max:255'],
             'description'         => ['nullable', 'string', 'max:5000'],
-            'cooking_time'        => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'cooking_time'        => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
             'serving'             => ['nullable', 'integer', 'min:1', 'max:1000'],
             'category'            => ['nullable', 'string', 'max:100'],
             'ingredients'         => ['required', 'array', 'min:1'],
@@ -399,9 +399,9 @@ class RecipeController extends Controller
                     'created_at'          => now(),
                 ]);
 
-                foreach ($ingredientNames as $ingredientName) {
+                foreach (collect($ingredientNames)->unique(fn($n) => mb_strtolower($n)) as $ingredientName) {
                     $exists = DB::table('Ingredients')
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($ingredientName)])
+                        ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($ingredientName)])
                         ->exists();
 
                     if (!$exists) {
@@ -434,6 +434,7 @@ class RecipeController extends Controller
 
         if ($addedNewIngredient) {
             Cache::forget('post_ingredient_suggestions_v1');
+            Cache::forget('ingredient_options_v2');
         }
 
         return redirect('/recipedetail/' . $recipeId)->with('success', 'Recipe published!');
