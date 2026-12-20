@@ -11,6 +11,7 @@
     $me = session('user');
     $base = max((int) ($recipe->serving ?: 1), 1);
     $ownedCount = $ingredients->where('owned', true)->count();
+    
 @endphp
 
 <main class="mx-auto max-w-6xl px-5 py-8">
