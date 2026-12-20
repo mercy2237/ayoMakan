@@ -31,7 +31,6 @@
     <section class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm md:p-8">
         <div class="flex flex-col items-center gap-6 md:flex-row md:items-center">
 
-            {{-- the avataaar --}}
             <div class="h-28 w-28 shrink-0 overflow-hidden rounded-full border-4 border-[#fff1d6] bg-[#fff1d6]">
                 @if ($avatar)
                     <img src="{{ $avatar }}" alt="{{ $profile->username }}" class="h-full w-full object-cover">
@@ -42,7 +41,6 @@
                 @endif
             </div>
 
-            {{-- name n date they join --}}
             <div class="flex-1 text-center md:text-left">
                 <h1 class="text-3xl font-bold text-green-950">{{ $profile->username }}</h1>
                 @if ($joined)
@@ -51,34 +49,43 @@
 
                 <div class="mt-4 flex flex-wrap justify-center gap-3 md:justify-start">
                     <a href="/profile/edit"
-                       class="inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:border-[#e77c4f] hover:text-[#e77c4f]">
+                    class="inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:border-[#e77c4f] hover:text-[#e77c4f]">
                         Edit profile
                     </a>
                     <a href="/post"
-                       class="inline-block rounded-lg bg-[#e77c4f] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#dc581f]">
+                    class="inline-block rounded-lg bg-[#e77c4f] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#dc581f]">
                         + Post a recipe
-                    </a>
-                    <a href="/saved"
-                       class="inline-block rounded-lg border border-green-900 px-4 py-2 text-sm font-medium text-green-900 transition hover:bg-green-900 hover:text-white">
-                        Saved recipes
                     </a>
                 </div>
             </div>
+        </div>
 
-            {{-- stats --}}
-            <div class="grid w-full grid-cols-3 gap-3 md:w-auto">
-                <div class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center">
-                    <p class="text-2xl font-bold text-green-950">{{ $stats->recipes }}</p>
-                    <p class="text-xs text-stone-500">{{ $stats->recipes == 1 ? 'Recipe' : 'Recipes' }}</p>
-                </div>
-                <div class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center">
-                    <p class="text-2xl font-bold text-green-950">{{ $stats->likes_received }}</p>
-                    <p class="text-xs text-stone-500">Likes received</p>
-                </div>
-                <div class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center">
-                    <p class="text-2xl font-bold text-green-950">{{ $stats->likes_given }}</p>
-                    <p class="text-xs text-stone-500">Recipes liked</p>
-                </div>
+        <div class="mt-6 grid grid-cols-2 gap-3 border-t border-stone-200 pt-6 md:grid-cols-4">
+
+            {{-- recipes --}}
+            <div class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center">
+                <p class="text-2xl font-bold text-green-950">{{ $stats->recipes }}</p>
+                <p class="text-xs text-stone-500">{{ $stats->recipes == 1 ? 'Recipe' : 'Recipes' }}</p>
+            </div>
+
+            {{-- liked recipes --}}
+            <a href="/liked"
+            class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center transition hover:-translate-y-0.5 hover:bg-[#fff1d6] hover:shadow-sm">
+                <p class="text-2xl font-bold text-green-950">{{ $stats->likes_given }}</p>
+                <p class="text-xs text-stone-500">Recipes liked</p>
+            </a>
+
+            {{-- saved recipes --}}
+            <a href="/saved"
+            class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center transition hover:-translate-y-0.5 hover:bg-[#fff1d6] hover:shadow-sm">
+                <p class="text-2xl font-bold text-green-950">{{ $stats->saved }}</p>
+                <p class="text-xs text-stone-500">Recipes saved</p>
+            </a>
+
+            {{-- likes received --}}
+            <div class="rounded-2xl bg-[#fff8e8] px-5 py-4 text-center">
+                <p class="text-2xl font-bold text-green-950">{{ $stats->likes_received }}</p>
+                <p class="text-xs text-stone-500">Likes received</p>
             </div>
         </div>
     </section>

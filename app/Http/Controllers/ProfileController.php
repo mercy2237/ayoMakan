@@ -26,8 +26,9 @@ class ProfileController extends Controller
             'select
                 (select count(*) from "Recipes" where user_id = ?) as recipes,
                 (select coalesce(sum(like_count), 0) from "Recipes" where user_id = ?) as likes_received,
-                (select count(*) from "LikedRecipes" where user_id = ?) as likes_given',
-            [$uid, $uid, $uid]
+                (select count(*) from "LikedRecipes" where user_id = ?) as likes_given,
+                (select count(*) from "SavedRecipes" where user_id = ?) as saved',
+            [$uid, $uid, $uid, $uid]
         );
 
         // my recipes
