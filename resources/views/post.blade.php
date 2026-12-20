@@ -30,6 +30,9 @@
         }
         $hours = (int) $m[1];
         $mins = (int) $m[2];
+        if ($hours === 0 && $mins === 0) {
+            return '';
+        }
         if ($hours > 0 && $mins > 0) {
             return $hours . 'h ' . $mins . 'min';
         }
@@ -241,30 +244,47 @@
                 </div>
 
                 {{-- Expandable Input Panels for the 3 Buttons --}}
-                <div id="panel-cooking-time" class="meta-panel mt-3 hidden rounded-2xl border border-stone-200 bg-[#fffcf1] p-4">
-                    <label for="input-cooking-time" class="mb-1.5 block text-sm font-medium text-green-950">
-                        Cooking time
-                    </label>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <input id="input-cooking-time"
-                               type="time"
+                <div id="panel-cooking-time" class="meta-panel mt-3 hidden rounded-2xl border border-stone-200 bg-[#fffcf1] p-5">
+                    <div class="flex flex-col items-center text-center">
+                        <label for="cooking-time-timer-input" class="mb-2 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+                            Cooking time (Hour : Minute)
+                        </label>
+                        <input type="hidden"
+                               id="input-cooking-time"
                                name="cooking_time"
-                               value="{{ $oldCookingTime }}"
-                               class="{{ $formattedOldCookingTime !== '' ? 'hidden' : '' }} w-full max-w-xs rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-900 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
-                        <button type="button"
-                                id="cooking-time-formatted-btn"
-                                class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} flex w-full max-w-xs items-center justify-between rounded-xl border border-stone-300 bg-white px-4 py-2 text-left text-sm font-semibold text-green-950 transition hover:border-[#e77c4f]">
-                            <span id="cooking-time-formatted-text">{{ $formattedOldCookingTime }}</span>
-                            <span class="text-xs font-medium text-[#e77c4f]">Change</span>
-                        </button>
-                        <button type="button"
-                                id="clear-cooking-time-btn"
-                                class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} text-xs font-medium text-stone-500 hover:text-red-600">
-                            Clear
-                        </button>
+                               value="{{ $oldCookingTime }}">
+                        <input id="cooking-time-timer-input"
+                               type="text"
+                               inputmode="numeric"
+                               autocomplete="off"
+                               placeholder="00:00"
+                               value="{{ $formattedOldCookingTime }}"
+                               aria-label="Cooking time in hours and minutes"
+                               class="w-52 border-b-2 border-stone-300 bg-transparent pb-1.5 text-center text-3xl font-semibold tracking-wider tabular-nums text-green-950 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none">
+                        
+                        <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                            <button type="button" data-add-minutes="15"
+                                    class="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-stone-700 transition hover:border-[#e77c4f] hover:bg-[#fff1d6] hover:text-green-950">
+                                +0:15
+                            </button>
+                            <button type="button" data-add-minutes="30"
+                                    class="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-stone-700 transition hover:border-[#e77c4f] hover:bg-[#fff1d6] hover:text-green-950">
+                                +0:30
+                            </button>
+                            <button type="button" data-add-minutes="60"
+                                    class="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-stone-700 transition hover:border-[#e77c4f] hover:bg-[#fff1d6] hover:text-green-950">
+                                +1:00
+                            </button>
+                            <button type="button"
+                                    id="clear-cooking-time-btn"
+                                    class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-50">
+                                Clear
+                            </button>
+                        </div>
+                        <p id="cooking-time-client-error" class="mt-2 hidden text-sm text-red-600"></p>
                     </div>
                     @error('cooking_time')
-                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        <p class="mt-2 text-center text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
 
@@ -589,9 +609,9 @@
         };
 
         var timeInput = document.getElementById('input-cooking-time');
-        var timeFormattedBtn = document.getElementById('cooking-time-formatted-btn');
-        var timeFormattedText = document.getElementById('cooking-time-formatted-text');
+        var timerInput = document.getElementById('cooking-time-timer-input');
         var clearTimeBtn = document.getElementById('clear-cooking-time-btn');
+        var timeClientError = document.getElementById('cooking-time-client-error');
         var servingInput = document.getElementById('input-serving');
         var categoryInput = document.getElementById('input-category');
 
@@ -599,38 +619,82 @@
         var servingBadge = document.getElementById('badge-serving');
         var categoryBadge = document.getElementById('badge-category');
 
+        // 4-digit right-to-left timer buffer (HHMM), e.g. '1005' -> '10:05'
+        var timerDigits = (function () {
+            var m = String(timeInput.value || '').trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+            if (!m) return '0000';
+            return String(parseInt(m[1], 10)).padStart(2, '0') + m[2];
+        })();
+
+        function pad2(n) {
+            return String(n).padStart(2, '0');
+        }
+
+        function digitsToHHMM(digits) {
+            var d = String(digits || '0000').replace(/\D/g, '').slice(-4).padStart(4, '0');
+            return d.slice(0, 2) + ':' + d.slice(2, 4);
+        }
+
+        function normalizeDigits(digits) {
+            var d = String(digits || '0000').replace(/\D/g, '').slice(-4).padStart(4, '0');
+            var h = parseInt(d.slice(0, 2), 10);
+            var m = parseInt(d.slice(2, 4), 10);
+            var totalMins = h * 60 + m;
+            if (totalMins <= 0) return '0000';
+            if (totalMins > 23 * 60 + 59) totalMins = 23 * 60 + 59;
+            return pad2(Math.floor(totalMins / 60)) + pad2(totalMins % 60);
+        }
+
         function formatCookingTime(val) {
             if (!val) return '';
             var match = String(val).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
             if (!match) return '';
             var hours = parseInt(match[1], 10);
             var mins = parseInt(match[2], 10);
+            if (hours === 0 && mins === 0) return '';
             if (hours > 0 && mins > 0) return hours + 'h ' + mins + 'min';
             if (hours > 0) return hours + 'h';
             return mins + 'min';
         }
 
-        function syncCookingTimeDisplay(collapseToFormatted) {
-            var formatted = formatCookingTime(timeInput.value);
+        function syncCookingTimeState(isEditing) {
+            var hasValue = timerDigits !== '0000';
+            var hhmm = hasValue ? digitsToHHMM(timerDigits) : '';
+
+            // When editing, keep normalized value in hidden input only if valid < 24h & < 60m; otherwise normalize on blur
+            if (!isEditing && hasValue) {
+                timerDigits = normalizeDigits(timerDigits);
+                hhmm = timerDigits !== '0000' ? digitsToHHMM(timerDigits) : '';
+                hasValue = timerDigits !== '0000';
+            }
+
+            var formatted = hasValue ? formatCookingTime(digitsToHHMM(normalizeDigits(timerDigits))) : '';
+            timeInput.value = hhmm ? digitsToHHMM(normalizeDigits(timerDigits)) : '';
             timeBadge.textContent = formatted || 'Set time';
-            timeFormattedText.textContent = formatted;
-            if (collapseToFormatted && formatted) {
-                timeInput.classList.add('hidden');
-                timeFormattedBtn.classList.remove('hidden');
-                clearTimeBtn.classList.remove('hidden');
-            } else if (!formatted) {
-                timeInput.classList.remove('hidden');
-                timeFormattedBtn.classList.add('hidden');
-                clearTimeBtn.classList.add('hidden');
+            clearTimeBtn.classList.toggle('hidden', !hasValue);
+
+            if (isEditing) {
+                timerInput.value = digitsToHHMM(timerDigits);
+                timerInput.classList.toggle('text-stone-400', !hasValue);
+                timerInput.classList.toggle('text-green-950', hasValue);
+            } else {
+                timerInput.value = formatted;
+                timerInput.classList.remove('text-stone-400');
+                timerInput.classList.add('text-green-950');
+            }
+
+            if (hasValue && timeClientError) {
+                timeClientError.classList.add('hidden');
+                timeClientError.textContent = '';
             }
         }
 
-        function openMetaPanel(key) {
+        function openMetaPanel(key, forceOpen) {
             Object.keys(metaPanels).forEach(function (k) {
                 var isTarget = k === key;
                 var panel = metaPanels[k];
                 var btn = document.querySelector('[data-meta-toggle="' + k + '"]');
-                var willShow = isTarget && panel.classList.contains('hidden');
+                var willShow = isTarget && (forceOpen || panel.classList.contains('hidden'));
 
                 panel.classList.toggle('hidden', !willShow);
                 btn.classList.toggle('border-[#e77c4f]', willShow);
@@ -638,44 +702,118 @@
                 btn.classList.toggle('bg-[#fff8e8]', !willShow);
 
                 if (willShow) {
-                    if (k === 'cooking-time' && timeInput.classList.contains('hidden')) {
-                        timeFormattedBtn.focus();
-                    } else {
-                        var input = panel.querySelector('input');
-                        if (input) input.focus();
-                    }
+                    var input = k === 'cooking-time' ? timerInput : panel.querySelector('input');
+                    if (input) input.focus();
                 }
             });
         }
 
         metaButtons.forEach(function (btn) {
             btn.addEventListener('click', function () {
-                openMetaPanel(btn.getAttribute('data-meta-toggle'));
+                openMetaPanel(btn.getAttribute('data-meta-toggle'), false);
             });
         });
 
-        timeInput.addEventListener('input', function () {
-            syncCookingTimeDisplay(false);
+        timerInput.addEventListener('focus', function () {
+            syncCookingTimeState(true);
+            var end = this.value.length;
+            this.setSelectionRange(end, end);
         });
 
-        timeInput.addEventListener('change', function () {
-            syncCookingTimeDisplay(false);
+        timerInput.addEventListener('click', function () {
+            var end = this.value.length;
+            this.setSelectionRange(end, end);
         });
 
-        timeInput.addEventListener('blur', function () {
-            syncCookingTimeDisplay(true);
+        timerInput.addEventListener('keydown', function (e) {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+            if (/^[0-9]$/.test(e.key)) {
+                e.preventDefault();
+                timerDigits = (timerDigits.slice(1) + e.key).slice(-4);
+                syncCookingTimeState(true);
+                return;
+            }
+
+            if (e.key === 'Backspace') {
+                e.preventDefault();
+                timerDigits = '0' + timerDigits.slice(0, 3);
+                syncCookingTimeState(true);
+                return;
+            }
+
+            if (e.key === 'Delete' || e.key === 'Escape') {
+                e.preventDefault();
+                timerDigits = '0000';
+                syncCookingTimeState(true);
+                if (e.key === 'Escape') timerInput.blur();
+                return;
+            }
+
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                timerInput.blur();
+                return;
+            }
+
+            if (e.key === ':' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+                if (e.key === ':') e.preventDefault();
+                return;
+            }
+
+            if (e.key !== 'Tab') {
+                e.preventDefault();
+            }
         });
 
-        timeFormattedBtn.addEventListener('click', function () {
-            timeFormattedBtn.classList.add('hidden');
-            timeInput.classList.remove('hidden');
-            timeInput.focus();
+        timerInput.addEventListener('paste', function (e) {
+            e.preventDefault();
+            var text = (e.clipboardData || window.clipboardData).getData('text') || '';
+            var colonMatch = text.trim().match(/^(\d{1,2})\s*:\s*(\d{1,2})$/);
+            if (colonMatch) {
+                timerDigits = pad2(parseInt(colonMatch[1], 10)) + pad2(parseInt(colonMatch[2], 10));
+            } else {
+                var onlyDigits = text.replace(/\D/g, '').slice(-4).padStart(4, '0');
+                timerDigits = onlyDigits;
+            }
+            timerDigits = normalizeDigits(timerDigits);
+            syncCookingTimeState(true);
+        });
+
+        timerInput.addEventListener('input', function () {
+            if (document.activeElement !== timerInput) return;
+            var raw = this.value.replace(/\D/g, '');
+            timerDigits = raw ? raw.slice(-4).padStart(4, '0') : '0000';
+            syncCookingTimeState(true);
+            var end = this.value.length;
+            this.setSelectionRange(end, end);
+        });
+
+        timerInput.addEventListener('blur', function () {
+            syncCookingTimeState(false);
+        });
+
+        document.querySelectorAll('[data-add-minutes]').forEach(function (btn) {
+            btn.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+            });
+            btn.addEventListener('click', function () {
+                var add = parseInt(btn.getAttribute('data-add-minutes'), 10) || 0;
+                var norm = normalizeDigits(timerDigits);
+                var total = parseInt(norm.slice(0, 2), 10) * 60 + parseInt(norm.slice(2, 4), 10) + add;
+                if (total > 23 * 60 + 59) total = 23 * 60 + 59;
+                timerDigits = pad2(Math.floor(total / 60)) + pad2(total % 60);
+                syncCookingTimeState(document.activeElement === timerInput);
+            });
+        });
+
+        clearTimeBtn.addEventListener('mousedown', function (e) {
+            e.preventDefault();
         });
 
         clearTimeBtn.addEventListener('click', function () {
-            timeInput.value = '';
-            syncCookingTimeDisplay(false);
-            timeInput.focus();
+            timerDigits = '0000';
+            syncCookingTimeState(document.activeElement === timerInput);
         });
 
         servingInput.addEventListener('input', function () {
@@ -821,6 +959,16 @@
         var form = document.getElementById('post-recipe-form');
         var publishBtn = document.getElementById('publish-btn');
         form.addEventListener('submit', function (e) {
+            syncCookingTimeState(false);
+            if (!timeInput.value) {
+                e.preventDefault();
+                openMetaPanel('cooking-time', true);
+                if (timeClientError) {
+                    timeClientError.textContent = 'Please set the cooking time (e.g. 00:30 or 10:05).';
+                    timeClientError.classList.remove('hidden');
+                }
+                return;
+            }
             if (ingredientsList.querySelectorAll('.ingredient-row').length === 0) {
                 e.preventDefault();
                 var row = createIngredientRow();
