@@ -35,3 +35,9 @@ Route::put('/profile', [ProfileController::class, 'update']);
 Route::get('/recipedetail/{id}', [RecipeDetailController::class, 'show']);
 Route::post('/recipes/{id}/comments', [CommentController::class, 'store']);
 Route::delete('/recipes/{id}', [ProfileController::class, 'destroyRecipe']);
+
+Route::put('/comments/{commentId}', [CommentController::class, 'update']);
+Route::delete('/comments/{commentId}', [CommentController::class, 'destroy']);
+Route::post('/comments/{commentId}/replies', [CommentController::class, 'reply']);
+Route::delete('/replies/{replyId}', [CommentController::class, 'destroyReply']);
+Route::put('/replies/{replyId}', [CommentController::class, 'updateReply']);
