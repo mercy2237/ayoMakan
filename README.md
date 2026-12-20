@@ -1,59 +1,165 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# AyoMakan
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Cook with what you already have.**
 
-## About Laravel
+AyoMakan is a web application that suggests recipes based on the ingredients users already have at home. Pick the ingredients in your kitchen, see which recipes you can make right away, then open a recipe to get the full ingredient checklist and step-by-step instructions. Users can also like, save, and comment on recipes, and post their own.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Built by Carrisa, Erika, Karnelia, Mercedes, and Yovela.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Why AyoMakan?
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Reduce food waste:** use up leftovers and aging ingredients before they spoil.
+- **Save money:** home-cooked meals are cheaper than takeout, meal kits, and delivery.
+- **Eat healthier:** cooking at home helps avoid heavily processed instant meals and takeout.
 
-## Learning Laravel
+## Features
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+| Feature | What it does |
+| --- | --- |
+| **Ingredient-based suggestions** | Search and select ingredients from a list. Recipes are filtered to those containing every selected ingredient and ranked by likes. |
+| **Recipe feed** | Browse all recipes, search by title or description, and load more with "View more". |
+| **Recipe detail** | Ingredients checklist ("You have X of Y ingredients"), servings scaler that adjusts amounts, numbered steps, cooking time and difficulty, like and save buttons, and comments. |
+| **Saved and liked recipes** | Personal collections with search, category filters (Quick & easy, Breakfast, Lunch, Dinner, Dessert, Snack, Appetizer, Beverage, Vegetarian), level filters (easy, medium, hard), and sorting. |
+| **Post a recipe** | Upload a photo and add title, description, cooking time, servings, category, ingredients (amount and unit), and steps. |
+| **Profile** | View your stats (recipes, likes received, recipes liked), see your own recipes, edit your username, photo, and password, and delete your recipes. |
+| **Auth** | Sign up and log in through Supabase Auth, with optional profile picture. |
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Difficulty is derived from cooking time: **Easy** up to 30 min, **Medium** up to 60 min, **Hard** over 60 min.
 
-## Laravel Sponsors
+## Tech Stack
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+- **Backend:** Laravel 12, PHP 8.2+
+- **Frontend:** Blade templates, Tailwind CSS 4, vanilla JavaScript, Vite
+- **Database:** PostgreSQL hosted on Supabase
+- **Auth and file storage:** Supabase Auth and Supabase Storage
 
-### Premium Partners
+## Getting Started
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+### Prerequisites
 
-## Contributing
+- PHP 8.2 or higher with the `pdo_pgsql` extension
+- Composer
+- Node.js and npm
+- A Supabase project (ask a teammate for access)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### Installation
 
-## Code of Conduct
+```bash
+git clone https://github.com/mercy2237/ayoMakan.git
+cd ayoMakan
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+composer install
+npm install
 
-## Security Vulnerabilities
+cp .env.example .env
+php artisan key:generate
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### Environment variables
+
+Open `.env` and fill in the values below. **Never commit your real `.env` or any secrets.** Get the actual values from your team.
+
+```env
+DB_CONNECTION=pgsql
+DB_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
+DB_SSLMODE=require
+
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_KEY=your-supabase-anon-key
+SUPABASE_SECRET=your-supabase-service-role-key
+```
+
+- `SUPABASE_KEY` (anon key) is used for sign up, login, and password changes.
+- `SUPABASE_SECRET` (service role key) is used for uploading and deleting images in Supabase Storage. Keep it server-side only.
+
+### Run the app
+
+```bash
+npm run dev
+php artisan serve
+```
+
+Then open http://localhost:8000.
+
+For a production build, run `npm run build` instead of `npm run dev`.
+
+## Supabase Setup
+
+The app expects the following in your Supabase project.
+
+**Tables** (names are case-sensitive): `User`, `Recipes`, `Ingredients`, `Comments`, `CommentReplies`, `LikedRecipes`, `SavedRecipes`
+
+**Storage buckets** (public): `Recipes` (recipe photos) and `UserProfile` (profile pictures)
+
+**Auth:** Email and password sign-in enabled. Users must confirm their email before logging in.
+
+## Project Structure
+
+```
+app/Http/Controllers/
+├── LoginController.php        # register, login, logout
+├── RecipeController.php       # home, feed, like/save, post recipe, saved/liked pages
+├── RecipeDetailController.php # recipe detail page and ingredient matching
+├── CommentController.php      # post comments
+└── ProfileController.php      # profile, edit profile, delete recipe
+
+resources/views/
+├── home, recipe, recipedetail, saved, liked, post
+├── profile, profileedit, login, register
+├── components/                # recipe-card, header, footer, search-bar, filters
+└── whole/master.blade.php     # main layout
+
+resources/js/recipe-actions.js # like and save buttons (AJAX)
+routes/web.php                 # all routes
+```
+
+## Main Routes
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/` | Home with ingredient search and popular recipes |
+| GET | `/recipe` | Recipe feed |
+| GET | `/recipedetail/{id}` | Recipe detail |
+| GET | `/saved`, `/liked` | Your saved and liked recipes |
+| GET, POST | `/post` | Post a recipe |
+| POST | `/recipes/{id}/like`, `/recipes/{id}/save` | Toggle like or save |
+| POST | `/recipes/{id}/comments` | Add a comment |
+| GET | `/profile`, `/profile/edit` | View and edit profile |
+| PUT | `/profile` | Update profile |
+| DELETE | `/recipes/{id}` | Delete your own recipe |
+| GET, POST | `/login`, `/register` | Auth |
+| POST | `/logout` | Log out |
+
+## Team Workflow
+
+We use feature branches and pull requests.
+
+```bash
+git checkout main && git pull
+git checkout -b feature/your-feature
+
+# work, then
+git add .
+git commit -m "Describe your change"
+git push -u origin feature/your-feature
+```
+
+Open a Pull Request into `main` on GitHub. After a merge, everyone should run:
+
+```bash
+git checkout main && git pull
+composer install && npm install
+php artisan route:clear && php artisan view:clear
+```
+
+## Team
+
+- Carrisa Ferly Widjaya
+- Erika Bakri
+- Karnelia Lengkong
+- Mercedes
+- Yovela Mulyawan
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project was built for educational purposes. Laravel is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
