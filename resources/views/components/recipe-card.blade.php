@@ -1,15 +1,17 @@
-@props(['recipe', 'liked' => false, 'saved' => false])
+@props(['recipe', 'liked' => false, 'saved' => false, 'have' => ''])
 
 @php
     $img = \Illuminate\Support\Str::startsWith($recipe->image_name ?? '', 'http')
         ? $recipe->image_name
         : 'https://dwndiwnhfkrmrqgkwdlo.supabase.co/storage/v1/object/public/Recipes/' . ($recipe->image_name ?? '');
+
+    $detailUrl = '/recipedetail/' . $recipe->recipe_id . ($have ? '?have=' . urlencode($have) : '');
 @endphp
 
 <div class="relative overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
 
     {{-- Image (links to detail page) --}}
-    <a href="/recipedetail/{{ $recipe->recipe_id }}" class="block">
+    <a href="{{ $detailUrl }}" class="block">
         <img src="{{ $img }}" alt="{{ $recipe->title }}" class="h-56 w-full object-cover">
     </a>
 
@@ -35,7 +37,7 @@
 
     {{-- Body --}}
     <div class="px-6 pb-5 pt-4">
-        <a href="/recipedetail/{{ $recipe->recipe_id }}">
+        <a href="{{ $detailUrl }}">
             <h3 class="text-xl font-bold text-green-950">{{ $recipe->title }}</h3>
         </a>
         @if (!empty($recipe->username))
