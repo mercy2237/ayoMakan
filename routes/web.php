@@ -6,6 +6,7 @@ use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\RecipeDetailController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RecipeEditController;
 
 Route::get('/', [RecipeController::class, 'home']);
 
@@ -41,3 +42,6 @@ Route::delete('/comments/{commentId}', [CommentController::class, 'destroy']);
 Route::post('/comments/{commentId}/replies', [CommentController::class, 'reply']);
 Route::delete('/replies/{replyId}', [CommentController::class, 'destroyReply']);
 Route::put('/replies/{replyId}', [CommentController::class, 'updateReply']);
+
+Route::get('/recipes/{id}/edit', [RecipeEditController::class, 'edit']);
+Route::put('/recipes/{id}', [RecipeEditController::class, 'update']);

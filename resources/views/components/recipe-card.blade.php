@@ -6,6 +6,33 @@
         : 'https://dwndiwnhfkrmrqgkwdlo.supabase.co/storage/v1/object/public/Recipes/' . ($recipe->image_name ?? '');
 
     $detailUrl = '/recipedetail/' . $recipe->recipe_id . ($have ? '?have=' . urlencode($have) : '');
+    // cooking_time is stored as "HH:MM:SS"
+    $minutes = null;
+    if (!empty($recipe->cooking_time)) {
+        $p = array_map('intval', explode(':', $recipe->cooking_time));
+        $minutes = ($p[0] ?? 0) * 60 + ($p[1] ?? 0);
+    }
+
+    // same rules as the level filter
+    $level = match (true) {
+        $minutes === null => null,
+        $minutes <= 30    => 'Easy',
+        $minutes <= 60    => 'Medium',
+        default           => 'Hard',
+    };
+
+    $levelColor = match ($level) {
+        'Easy'   => 'bg-green-100 text-green-900',
+        'Medium' => 'bg-amber-100 text-amber-800',
+        'Hard'   => 'bg-red-100 text-red-800',
+        default  => '',
+    };
+
+    $timeLabel = $minutes === null
+        ? null
+        : ($minutes >= 60
+            ? intdiv($minutes, 60) . ' h' . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '')
+            : $minutes . ' min');
 @endphp
 
 <div class="relative overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
@@ -35,6 +62,14 @@
                 </svg>
             </button>
         </form>
+
+        <a href="/recipes/{{ $recipe->recipe_id }}/edit"
+            aria-label="Edit recipe" title="Edit recipe"
+            class="absolute left-[4.75rem] top-4 flex h-12 w-12 items-center justify-center rounded-full bg-white text-stone-500 shadow transition hover:bg-orange-50 hover:text-[#e77c4f]">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-6 w-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                </svg>
+        </a>
     @endif
 
     {{-- Bookmark button --}}
@@ -55,11 +90,26 @@
         <a href="{{ $detailUrl }}">
             <h3 class="text-xl font-bold text-green-950">{{ $recipe->title }}</h3>
         </a>
-        @if (!empty($recipe->username))
-            <p class="mt-1 text-stone-500">by {{ $recipe->username }}</p>
-        @elseif (($recipe->role ?? null) === 'Admin')
-            <p class="mt-1 text-stone-500">by Admin</p>
-        @endif
+        <div class="mt-1 flex flex-nowrap items-center gap-x-2 gap-y-1 text-stone-500">
+            @if (!empty($recipe->username))
+                <span>by {{ $recipe->username }}</span>
+            @elseif (($recipe->role ?? null) === 'Admin')
+                <span>by Admin</span>
+            @endif
+
+            @if ($timeLabel)
+                <span>·</span>
+                <span class="inline-flex items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    {{ $timeLabel }}
+                </span>
+                @if ($level)
+                    <span class="ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $levelColor }}">{{ $level }}</span>
+                @endif
+            @endif
+        </div>
 
         <div class="mt-5 flex items-center justify-between text-stone-500">
             @if (!empty($recipe->description))

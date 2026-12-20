@@ -2,26 +2,44 @@
 @section('content')
 @include('components.header')
 
+
 @php
+    $recipe = $recipe ?? null;
+    $isEditing = $recipe !== null;
+    $existingImage = ($isEditing && !empty($recipe->image_name))
+        ? (\Illuminate\Support\Str::startsWith($recipe->image_name, 'http')
+            ? $recipe->image_name
+            : rtrim(config('services.supabase.url'), '/') . '/storage/v1/object/public/Recipes/' . $recipe->image_name)
+        : null;
     $isLoggedIn = $isLoggedIn ?? (session()->has('user') && !empty(session('user.user_id')));
     $unitOptions = $unitOptions ?? [
         'grams', 'kilograms', 'ounces', 'pounds', 'milliliters', 'liters',
         'cups', 'teaspoons', 'tablespoons', 'pints', 'pieces', 'slices', 'cloves', 'pinches',
     ];
 
-    $oldIngredients = old('ingredients', [['name' => '', 'amount' => '', 'unit' => 'grams']]);
-    if (!is_array($oldIngredients) || count($oldIngredients) === 0) {
+    $oldIngredients = old('ingredients', $recipe->ingredients ?? [['name' => '', 'amount' => '', 'unit' => 'grams']]);    if (!is_array($oldIngredients) || count($oldIngredients) === 0) {
         $oldIngredients = [['name' => '', 'amount' => '', 'unit' => 'grams']];
     }
 
-    $oldInstructions = old('instructions', ['']);
+    $oldInstructions = old('instructions', $recipe->instructions ?? ['']);
     if (!is_array($oldInstructions) || count($oldInstructions) === 0) {
         $oldInstructions = [''];
     }
 
-    $oldCookingTime = old('cooking_time', '');
-    $oldServing = old('serving', '');
-    $oldCategory = old('category', '');
+    $oldCookingTime = old('cooking_time', $recipe->cooking_time ?? '');
+    $oldServing = old('serving', $recipe->serving ?? '');
+    $oldCategory = old('category', $recipe->category ?? '');
+
+    $oldCookingHours = '';
+    $oldCookingMinutes = '';
+    if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', trim((string) $oldCookingTime), $ctMatch)) {
+        $hVal = (int) $ctMatch[1];
+        $mVal = (int) $ctMatch[2];
+        if ($hVal > 0 || $mVal > 0) {
+            $oldCookingHours = (string) $hVal;
+            $oldCookingMinutes = (string) $mVal;
+        }
+    }
 
     $formatCookingTime = function ($value) {
         $value = trim((string) $value);
@@ -30,6 +48,9 @@
         }
         $hours = (int) $m[1];
         $mins = (int) $m[2];
+        if ($hours === 0 && $mins === 0) {
+            return '';
+        }
         if ($hours > 0 && $mins > 0) {
             return $hours . 'h ' . $mins . 'min';
         }
@@ -45,8 +66,8 @@
 <main class="mx-auto max-w-5xl px-5 py-10">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold text-green-950">Post a Recipe</h1>
-            <p class="mt-1 text-sm text-stone-600">Share your dish with the AyoMakan community.</p>
+            <h1 class="text-3xl font-bold text-green-950"> {{ $isEditing ? 'Edit your recipe' : 'Post a Recipe' }}</h1>
+            <p class="mt-1 text-sm text-stone-600">{{ $isEditing ? 'Update your recipe and save the changes.' : 'Share your dish with the AyoMakan community.'}}</p>
         </div>
         <a href="/recipe"
            class="rounded-lg border border-green-900 px-4 py-2 text-sm font-medium text-green-900 transition hover:bg-green-900 hover:text-white">
@@ -86,9 +107,9 @@
         </div>
     @endif
 
-    <form id="post-recipe-form" method="POST" action="/post" enctype="multipart/form-data" class="space-y-8" @if (!$isLoggedIn) inert @endif>
+    <form id="post-recipe-form" method="POST" action="{{ $isEditing ? '/recipes/' . $recipe->recipe_id : '/post' }}" enctype="multipart/form-data" class="space-y-8" @if (!$isLoggedIn) inert @endif>
         @csrf
-
+        @if ($isEditing) @method('PUT') @endif
         {{-- Top Section: Image on top left, Title & Description beside it --}}
         <section class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <div class="grid grid-cols-1 gap-6 md:grid-cols-12">
@@ -111,11 +132,11 @@
                                class="sr-only">
 
                         <img id="image-preview"
-                             src=""
+                             src="{{ $existingImage ?? '' }}"
                              alt="Recipe preview"
-                             class="hidden h-full w-full object-cover">
+                             class="{{ $existingImage ? '' : 'hidden' }} h-full w-full object-cover">
 
-                        <div id="image-placeholder" class="flex flex-col items-center px-4">
+                        <div id="image-placeholder" class="{{ $existingImage ? 'hidden' : '' }} flex flex-col items-center px-4">
                             <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1d6] text-[#e77c4f]">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-6 w-6">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
@@ -125,7 +146,7 @@
                             <p class="mt-1 text-xs text-stone-500">PNG or JPG up to 5MB</p>
                         </div>
 
-                        <div id="image-actions" class="absolute inset-x-0 bottom-0 hidden items-center justify-between gap-2 bg-black/55 px-3 py-2 text-xs text-white">
+                        <div id="image-actions" class="absolute inset-x-0 bottom-0 {{ $existingImage ? 'flex' : 'hidden' }} items-center justify-between gap-2 bg-black/55 px-3 py-2 text-xs text-white">
                             <span id="image-filename" class="truncate"></span>
                             <div class="flex shrink-0 items-center gap-2">
                                 <button type="button" id="change-image-btn" class="rounded-md bg-white/20 px-2.5 py-1 font-medium hover:bg-white/30">
@@ -153,7 +174,7 @@
                         <input id="recipe-title"
                                type="text"
                                name="title"
-                               value="{{ old('title') }}"
+                               value="{{ old('title', $recipe->title ?? '') }}"
                                required
                                placeholder="e.g. Spicy Garlic Butter Noodles"
                                class="w-full rounded-xl border border-stone-300 px-4 py-2.5 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
@@ -170,7 +191,7 @@
                                   name="description"
                                   rows="5"
                                   placeholder="Tell everyone what makes this recipe special..."
-                                  class="h-[calc(100%-1.75rem)] min-h-[120px] w-full resize-y rounded-xl border border-stone-300 px-4 py-2.5 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">{{ old('description') }}</textarea>
+                                  class="h-[calc(100%-1.75rem)] min-h-[120px] w-full resize-y rounded-xl border border-stone-300 px-4 py-2.5 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">{{ old('description', $recipe->description ?? '') }}</textarea>
                         @error('description')
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -242,27 +263,42 @@
 
                 {{-- Expandable Input Panels for the 3 Buttons --}}
                 <div id="panel-cooking-time" class="meta-panel mt-3 hidden rounded-2xl border border-stone-200 bg-[#fffcf1] p-4">
-                    <label for="input-cooking-time" class="mb-1.5 block text-sm font-medium text-green-950">
+                    <span class="mb-1.5 block text-sm font-medium text-green-950">
                         Cooking time
-                    </label>
+                    </span>
+                    <input type="hidden"
+                           id="input-cooking-time"
+                           name="cooking_time"
+                           value="{{ $oldCookingTime }}">
                     <div class="flex flex-wrap items-center gap-3">
-                        <input id="input-cooking-time"
-                               type="time"
-                               name="cooking_time"
-                               value="{{ $oldCookingTime }}"
-                               class="{{ $formattedOldCookingTime !== '' ? 'hidden' : '' }} w-full max-w-xs rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-900 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
-                        <button type="button"
-                                id="cooking-time-formatted-btn"
-                                class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} flex w-full max-w-xs items-center justify-between rounded-xl border border-stone-300 bg-white px-4 py-2 text-left text-sm font-semibold text-green-950 transition hover:border-[#e77c4f]">
-                            <span id="cooking-time-formatted-text">{{ $formattedOldCookingTime }}</span>
-                            <span class="text-xs font-medium text-[#e77c4f]">Change</span>
-                        </button>
-                        <button type="button"
-                                id="clear-cooking-time-btn"
-                                class="{{ $formattedOldCookingTime !== '' ? '' : 'hidden' }} text-xs font-medium text-stone-500 hover:text-red-600">
-                            Clear
-                        </button>
+                        <div class="w-full max-w-[9.5rem]">
+                            <label for="input-cooking-hours" class="mb-1 block text-xs font-medium text-stone-600">
+                                Hours
+                            </label>
+                            <input id="input-cooking-hours"
+                                   type="text"
+                                   inputmode="numeric"
+                                   maxlength="2"
+                                   autocomplete="off"
+                                   value="{{ $oldCookingHours }}"
+                                   placeholder="e.g. 1"
+                                   class="w-full rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
+                        </div>
+                        <div class="w-full max-w-[9.5rem]">
+                            <label for="input-cooking-minutes" class="mb-1 block text-xs font-medium text-stone-600">
+                                Minutes
+                            </label>
+                            <input id="input-cooking-minutes"
+                                   type="text"
+                                   inputmode="numeric"
+                                   maxlength="2"
+                                   autocomplete="off"
+                                   value="{{ $oldCookingMinutes }}"
+                                   placeholder="e.g. 50"
+                                   class="w-full rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
+                        </div>
                     </div>
+                    <p id="cooking-time-client-error" class="mt-1 hidden text-sm text-red-600"></p>
                     @error('cooking_time')
                         <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                     @enderror
@@ -435,7 +471,7 @@
             <button type="submit"
                     id="publish-btn"
                     class="rounded-xl bg-[#e77c4f] px-8 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#dc581f] disabled:cursor-not-allowed disabled:opacity-60">
-                Publish
+                {{ $isEditing ? 'Save changes' : 'Publish' }}
             </button>
         </div>
     </form>
@@ -589,9 +625,9 @@
         };
 
         var timeInput = document.getElementById('input-cooking-time');
-        var timeFormattedBtn = document.getElementById('cooking-time-formatted-btn');
-        var timeFormattedText = document.getElementById('cooking-time-formatted-text');
-        var clearTimeBtn = document.getElementById('clear-cooking-time-btn');
+        var hoursInput = document.getElementById('input-cooking-hours');
+        var minutesInput = document.getElementById('input-cooking-minutes');
+        var timeClientError = document.getElementById('cooking-time-client-error');
         var servingInput = document.getElementById('input-serving');
         var categoryInput = document.getElementById('input-category');
 
@@ -599,38 +635,60 @@
         var servingBadge = document.getElementById('badge-serving');
         var categoryBadge = document.getElementById('badge-category');
 
-        function formatCookingTime(val) {
-            if (!val) return '';
-            var match = String(val).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-            if (!match) return '';
-            var hours = parseInt(match[1], 10);
-            var mins = parseInt(match[2], 10);
+        function pad2(n) {
+            return String(n).padStart(2, '0');
+        }
+
+        function formatCookingTime(hours, mins) {
+            if (hours <= 0 && mins <= 0) return '';
             if (hours > 0 && mins > 0) return hours + 'h ' + mins + 'min';
             if (hours > 0) return hours + 'h';
             return mins + 'min';
         }
 
-        function syncCookingTimeDisplay(collapseToFormatted) {
-            var formatted = formatCookingTime(timeInput.value);
+        function syncCookingTimeState(normalizeFields) {
+            var rawH = hoursInput.value.replace(/\D/g, '');
+            var rawM = minutesInput.value.replace(/\D/g, '');
+            if (hoursInput.value !== rawH) hoursInput.value = rawH;
+            if (minutesInput.value !== rawM) minutesInput.value = rawM;
+
+            var h = rawH === '' ? 0 : parseInt(rawH, 10);
+            var m = rawM === '' ? 0 : parseInt(rawM, 10);
+            var totalMins = h * 60 + m;
+
+            if (totalMins > 23 * 60 + 59) {
+                totalMins = 23 * 60 + 59;
+            }
+
+            var normH = Math.floor(totalMins / 60);
+            var normM = totalMins % 60;
+
+            if (normalizeFields) {
+                if (totalMins > 0) {
+                    hoursInput.value = String(normH);
+                    minutesInput.value = String(normM);
+                } else {
+                    hoursInput.value = '';
+                    minutesInput.value = '';
+                }
+            }
+
+            timeInput.value = totalMins > 0 ? (pad2(normH) + ':' + pad2(normM)) : '';
+            var formatted = formatCookingTime(normH, normM);
             timeBadge.textContent = formatted || 'Set time';
-            timeFormattedText.textContent = formatted;
-            if (collapseToFormatted && formatted) {
-                timeInput.classList.add('hidden');
-                timeFormattedBtn.classList.remove('hidden');
-                clearTimeBtn.classList.remove('hidden');
-            } else if (!formatted) {
-                timeInput.classList.remove('hidden');
-                timeFormattedBtn.classList.add('hidden');
-                clearTimeBtn.classList.add('hidden');
+
+            if (totalMins > 0 && timeClientError) {
+                timeClientError.classList.add('hidden');
+                timeClientError.textContent = '';
             }
         }
 
-        function openMetaPanel(key) {
+        function openMetaPanel(key, forceOpen) {
             Object.keys(metaPanels).forEach(function (k) {
                 var isTarget = k === key;
                 var panel = metaPanels[k];
                 var btn = document.querySelector('[data-meta-toggle="' + k + '"]');
-                var willShow = isTarget && panel.classList.contains('hidden');
+                var willShow = isTarget && (forceOpen || panel.classList.contains('hidden'));
 
                 panel.classList.toggle('hidden', !willShow);
                 btn.classList.toggle('border-[#e77c4f]', willShow);
@@ -638,44 +696,32 @@
                 btn.classList.toggle('bg-[#fff8e8]', !willShow);
 
                 if (willShow) {
-                    if (k === 'cooking-time' && timeInput.classList.contains('hidden')) {
-                        timeFormattedBtn.focus();
-                    } else {
-                        var input = panel.querySelector('input');
-                        if (input) input.focus();
-                    }
+                    var input = k === 'cooking-time' ? hoursInput : panel.querySelector('input');
+                    if (input) input.focus();
                 }
             });
         }
 
         metaButtons.forEach(function (btn) {
             btn.addEventListener('click', function () {
-                openMetaPanel(btn.getAttribute('data-meta-toggle'));
+                openMetaPanel(btn.getAttribute('data-meta-toggle'), false);
             });
         });
 
-        timeInput.addEventListener('input', function () {
-            syncCookingTimeDisplay(false);
+        hoursInput.addEventListener('input', function () {
+            syncCookingTimeState(false);
         });
 
-        timeInput.addEventListener('change', function () {
-            syncCookingTimeDisplay(false);
+        minutesInput.addEventListener('input', function () {
+            syncCookingTimeState(false);
         });
 
-        timeInput.addEventListener('blur', function () {
-            syncCookingTimeDisplay(true);
+        hoursInput.addEventListener('blur', function () {
+            syncCookingTimeState(true);
         });
 
-        timeFormattedBtn.addEventListener('click', function () {
-            timeFormattedBtn.classList.add('hidden');
-            timeInput.classList.remove('hidden');
-            timeInput.focus();
-        });
-
-        clearTimeBtn.addEventListener('click', function () {
-            timeInput.value = '';
-            syncCookingTimeDisplay(false);
-            timeInput.focus();
+        minutesInput.addEventListener('blur', function () {
+            syncCookingTimeState(true);
         });
 
         servingInput.addEventListener('input', function () {
@@ -821,6 +867,16 @@
         var form = document.getElementById('post-recipe-form');
         var publishBtn = document.getElementById('publish-btn');
         form.addEventListener('submit', function (e) {
+            syncCookingTimeState(true);
+            if (!timeInput.value) {
+                e.preventDefault();
+                openMetaPanel('cooking-time', true);
+                if (timeClientError) {
+                    timeClientError.textContent = 'Please set the cooking time (hours and/or minutes).';
+                    timeClientError.classList.remove('hidden');
+                }
+                return;
+            }
             if (ingredientsList.querySelectorAll('.ingredient-row').length === 0) {
                 e.preventDefault();
                 var row = createIngredientRow();
