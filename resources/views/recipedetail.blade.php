@@ -18,9 +18,6 @@
     {{-- breadcrumb --}}
     <nav class="mb-6 flex items-center gap-2 text-xs text-stone-500">
         <a href="/recipe" class="hover:text-[#e77c4f]">← Recipe feed</a>
-        @if ($recipe->category)
-            <span>/</span><span>{{ $recipe->category }}</span>
-        @endif
         <span>/</span><span class="text-stone-700">{{ $recipe->title }}</span>
     </nav>
 
