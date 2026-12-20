@@ -2,26 +2,33 @@
 @section('content')
 @include('components.header')
 
+
 @php
+    $recipe = $recipe ?? null;
+    $isEditing = $recipe !== null;
+    $existingImage = ($isEditing && !empty($recipe->image_name))
+        ? (\Illuminate\Support\Str::startsWith($recipe->image_name, 'http')
+            ? $recipe->image_name
+            : rtrim(config('services.supabase.url'), '/') . '/storage/v1/object/public/Recipes/' . $recipe->image_name)
+        : null;
     $isLoggedIn = $isLoggedIn ?? (session()->has('user') && !empty(session('user.user_id')));
     $unitOptions = $unitOptions ?? [
         'grams', 'kilograms', 'ounces', 'pounds', 'milliliters', 'liters',
         'cups', 'teaspoons', 'tablespoons', 'pints', 'pieces', 'slices', 'cloves', 'pinches',
     ];
 
-    $oldIngredients = old('ingredients', [['name' => '', 'amount' => '', 'unit' => 'grams']]);
-    if (!is_array($oldIngredients) || count($oldIngredients) === 0) {
+    $oldIngredients = old('ingredients', $recipe->ingredients ?? [['name' => '', 'amount' => '', 'unit' => 'grams']]);    if (!is_array($oldIngredients) || count($oldIngredients) === 0) {
         $oldIngredients = [['name' => '', 'amount' => '', 'unit' => 'grams']];
     }
 
-    $oldInstructions = old('instructions', ['']);
+    $oldInstructions = old('instructions', $recipe->instructions ?? ['']);
     if (!is_array($oldInstructions) || count($oldInstructions) === 0) {
         $oldInstructions = [''];
     }
 
-    $oldCookingTime = old('cooking_time', '');
-    $oldServing = old('serving', '');
-    $oldCategory = old('category', '');
+    $oldCookingTime = old('cooking_time', $recipe->cooking_time ?? '');
+    $oldServing = old('serving', $recipe->serving ?? '');
+    $oldCategory = old('category', $recipe->category ?? '');
 
     $formatCookingTime = function ($value) {
         $value = trim((string) $value);
@@ -45,8 +52,8 @@
 <main class="mx-auto max-w-5xl px-5 py-10">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold text-green-950">Post a Recipe</h1>
-            <p class="mt-1 text-sm text-stone-600">Share your dish with the AyoMakan community.</p>
+            <h1 class="text-3xl font-bold text-green-950"> {{ $isEditing ? 'Edit your recipe' : 'Post a Recipe' }}</h1>
+            <p class="mt-1 text-sm text-stone-600">{{ $isEditing ? 'Update your recipe and save the changes.' : 'Share your dish with the AyoMakan community.'}}</p>
         </div>
         <a href="/recipe"
            class="rounded-lg border border-green-900 px-4 py-2 text-sm font-medium text-green-900 transition hover:bg-green-900 hover:text-white">
@@ -86,9 +93,9 @@
         </div>
     @endif
 
-    <form id="post-recipe-form" method="POST" action="/post" enctype="multipart/form-data" class="space-y-8" @if (!$isLoggedIn) inert @endif>
+    <form id="post-recipe-form" method="POST" action="{{ $isEditing ? '/recipes/' . $recipe->recipe_id : '/post' }}" enctype="multipart/form-data" class="space-y-8" @if (!$isLoggedIn) inert @endif>
         @csrf
-
+        @if ($isEditing) @method('PUT') @endif
         {{-- Top Section: Image on top left, Title & Description beside it --}}
         <section class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <div class="grid grid-cols-1 gap-6 md:grid-cols-12">
@@ -111,11 +118,11 @@
                                class="sr-only">
 
                         <img id="image-preview"
-                             src=""
+                             src="{{ $existingImage ?? '' }}"
                              alt="Recipe preview"
-                             class="hidden h-full w-full object-cover">
+                             class="{{ $existingImage ? '' : 'hidden' }} h-full w-full object-cover">
 
-                        <div id="image-placeholder" class="flex flex-col items-center px-4">
+                        <div id="image-placeholder" class="{{ $existingImage ? 'hidden' : '' }} flex flex-col items-center px-4">
                             <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1d6] text-[#e77c4f]">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-6 w-6">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
@@ -125,7 +132,7 @@
                             <p class="mt-1 text-xs text-stone-500">PNG or JPG up to 5MB</p>
                         </div>
 
-                        <div id="image-actions" class="absolute inset-x-0 bottom-0 hidden items-center justify-between gap-2 bg-black/55 px-3 py-2 text-xs text-white">
+                        <div id="image-actions" class="absolute inset-x-0 bottom-0 {{ $existingImage ? 'flex' : 'hidden' }} items-center justify-between gap-2 bg-black/55 px-3 py-2 text-xs text-white">
                             <span id="image-filename" class="truncate"></span>
                             <div class="flex shrink-0 items-center gap-2">
                                 <button type="button" id="change-image-btn" class="rounded-md bg-white/20 px-2.5 py-1 font-medium hover:bg-white/30">
@@ -153,7 +160,7 @@
                         <input id="recipe-title"
                                type="text"
                                name="title"
-                               value="{{ old('title') }}"
+                               value="{{ old('title', $recipe->title ?? '') }}"
                                required
                                placeholder="e.g. Spicy Garlic Butter Noodles"
                                class="w-full rounded-xl border border-stone-300 px-4 py-2.5 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">
@@ -170,7 +177,7 @@
                                   name="description"
                                   rows="5"
                                   placeholder="Tell everyone what makes this recipe special..."
-                                  class="h-[calc(100%-1.75rem)] min-h-[120px] w-full resize-y rounded-xl border border-stone-300 px-4 py-2.5 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">{{ old('description') }}</textarea>
+                                  class="h-[calc(100%-1.75rem)] min-h-[120px] w-full resize-y rounded-xl border border-stone-300 px-4 py-2.5 text-stone-900 placeholder:text-stone-400 focus:border-[#e77c4f] focus:outline-none focus:ring-1 focus:ring-[#e77c4f]">{{ old('description', $recipe->description ?? '') }}</textarea>
                         @error('description')
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -435,7 +442,7 @@
             <button type="submit"
                     id="publish-btn"
                     class="rounded-xl bg-[#e77c4f] px-8 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#dc581f] disabled:cursor-not-allowed disabled:opacity-60">
-                Publish
+                {{ $isEditing ? 'Save changes' : 'Publish' }}
             </button>
         </div>
     </form>

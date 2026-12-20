@@ -6,6 +6,7 @@ use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\RecipeDetailController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RecipeEditController;
 
 Route::get('/', [RecipeController::class, 'home']);
 
@@ -35,3 +36,5 @@ Route::put('/profile', [ProfileController::class, 'update']);
 Route::get('/recipedetail/{id}', [RecipeDetailController::class, 'show']);
 Route::post('/recipes/{id}/comments', [CommentController::class, 'store']);
 Route::delete('/recipes/{id}', [ProfileController::class, 'destroyRecipe']);
+Route::get('/recipes/{id}/edit', [RecipeEditController::class, 'edit']);
+Route::put('/recipes/{id}', [RecipeEditController::class, 'update']);
