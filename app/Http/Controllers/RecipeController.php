@@ -490,7 +490,7 @@ class RecipeController extends Controller
             'liked'    => $query->orderByRaw('coalesce("Recipes".like_count, 0) desc'),
             'recent'   => $query->orderByRaw("\"$table\".created_at DESC NULLS LAST"),
             'duration' => $query->orderByRaw('"Recipes".cooking_time ASC NULLS LAST'),
-            default    => null,
+            default    => $query->orderByRaw("\"$table\".created_at DESC NULLS LAST"),
         };
 
         $total = (clone $query)->reorder()->count();
